@@ -1,0 +1,257 @@
+import {themeEffect} from './nobeamer-motion.mjs';
+
+function truncate(text, max = 90) {
+  const normalized = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+  return normalized.length > max ? `${normalized.slice(0, max - 1)}…` : normalized;
+}
+
+function firstNonEmptyLine(text, max = 80) {
+  const line = (text ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  return truncate(line, max);
+}
+
+function extractBackgroundUrl(style = '') {
+  const match = style.match(/background-image\s*:\s*url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i);
+  return (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim();
+}
+
+function classifyBlockquote(el) {
+  const markers = el.find('a[href]').toArray().map((link) => link.attribs?.href ?? '');
+  if (markers.some((m) => /^#card(?:-[cr])?$/.test(m))) return 'card';
+  if (markers.some((m) => /^#i(?:-[lcr])?$/.test(m))) return 'postit';
+  if (markers.some((m) => /^#a(?:-[lcr])?$/.test(m))) return 'alert';
+  if (markers.some((m) => /^#s(?:-[lcr])?$/.test(m))) return 'success';
+  if (markers.some((m) => /^#d(?:-[lcr])?$/.test(m))) return 'dark-block';
+  return 'quote';
+}
+
+function meaningfulChildren($, el) {
+  return el.contents().toArray().filter((node) => {
+    if (node.type === 'text') return Boolean(node.data?.trim());
+    if (node.type !== 'tag') return false;
+    const tag = node.tagName?.toLowerCase();
+    if (tag === 'br') return false;
+    if (tag === 'img' && $(node).attr('alt') === 'split') return false;
+    return true;
+  });
+}
+
+function isSplitOnly($, el) {
+  const nodes = el.contents().toArray();
+  const hasSplit = nodes.some((n) => n.type === 'tag' && n.tagName?.toLowerCase() === 'img' && $(n).attr('alt') === 'split');
+  return hasSplit && meaningfulChildren($, el).length === 0;
+}
+
+export function decomposeSlide($, slideSvg, slideIndex) {
+  const contentSection = slideSvg.find('section[data-marpit-advanced-background="content"]').first();
+  const section = contentSection.length ? contentSection : slideSvg.find('section').first();
+  const numericId = section.attr('id') || String(slideIndex);
+
+  const firstHeading = section.find('h1, h2, h3, h4, h5, h6').filter((_, node) =>
+    $(node).closest('blockquote').length === 0,
+  ).first();
+  const id = firstHeading.attr('id') || numericId;
+  const title = firstHeading.text().replace(/\s+/g, ' ').trim();
+  const classes = (section.attr('class') || '').split(/\s+/).filter(Boolean);
+
+  // Paper texture marker for nobeamer floating cards and math blocks (excluding dark blocks).
+  slideSvg.find('blockquote, .math-resolution, a[href^="#card"]:not(:empty)').each((_, node) => {
+    const element = $(node);
+    if (!element.find('a[href="#d"], a[href="#d-l"], a[href="#d-c"], a[href="#d-r"]').length) {
+      element.attr('data-video-paper', '');
+    }
+  });
+
+  const elements = [];
+  const byId = new Map();
+  const counters = new Map();
+
+  function nextNumber(kind) {
+    const next = (counters.get(kind) ?? 0) + 1;
+    counters.set(kind, next);
+    return next;
+  }
+
+  function register(el, kind, {parent = null, customId, text = '', defaultEffect} = {}) {
+    const elementId = customId ?? `s${slideIndex}-${kind}-${nextNumber(kind)}`;
+    el.attr('data-el-id', elementId);
+    el.attr('data-el-kind', kind);
+    const entry = {
+      id: elementId,
+      kind,
+      parent,
+      children: [],
+      defaultEffect: defaultEffect ?? themeEffect(el),
+      text,
+    };
+    elements.push(entry);
+    byId.set(elementId, entry);
+    if (parent && byId.has(parent)) {
+      byId.get(parent).children.push(elementId);
+    }
+    return entry;
+  }
+
+  slideSvg.find('section[data-marpit-advanced-background="background"] figure').each((_, node) => {
+    const figure = $(node);
+    const url = extractBackgroundUrl(figure.attr('style'));
+    register(figure, 'bg-image', {
+      customId: `s${slideIndex}-bg-${nextNumber('bg-image')}`,
+      defaultEffect: 'fade',
+      text: url || 'background',
+    });
+  });
+
+  function walkChildren(container) {
+    for (const node of container.children().toArray()) {
+      const el = $(node);
+      const tag = node.tagName?.toLowerCase();
+      if (!tag) continue;
+
+      if (/^h[1-6]$/.test(tag)) {
+        register(el, 'heading', {
+          customId: `s${slideIndex}-heading-${nextNumber('heading')}`,
+          text: truncate(el.text()),
+        });
+        continue;
+      }
+
+      if (tag === 'div' && el.hasClass('math-resolution')) {
+        const rows = el.find('g[data-mml-node="mtr"]').toArray();
+        const entry = register(el, 'math-resolution', {
+          customId: `s${slideIndex}-math-${nextNumber('math-resolution')}`,
+          text: `${rows.length} formula row${rows.length === 1 ? '' : 's'}`,
+        });
+        rows.forEach((rowNode, rowIdx) => {
+          const rowEl = $(rowNode);
+          register(rowEl, 'formula-row', {
+            parent: entry.id,
+            customId: `${entry.id}-row-${rowIdx + 1}`,
+            defaultEffect: 'write',
+            text: `Row ${rowIdx + 1}`,
+          });
+        });
+        continue;
+      }
+
+      if ((tag === 'div' && el.hasClass('code-scroll')) || tag === 'pre') {
+        register(el, 'code', {
+          customId: `s${slideIndex}-code-${nextNumber('code')}`,
+          text: firstNonEmptyLine(el.text(), 80),
+        });
+        continue;
+      }
+
+      if (tag === 'blockquote') {
+        const kind = classifyBlockquote(el);
+        const entry = register(el, kind, {
+          customId: `s${slideIndex}-${kind}-${nextNumber(kind)}`,
+          text: truncate(el.text()),
+        });
+        if (kind === 'card') {
+          const tagEl = el.find('a[href^="#card"]:not(:empty)').first();
+          if (tagEl.length) {
+            register(tagEl, 'card-tag', {
+              parent: entry.id,
+              customId: `${entry.id}-tag`,
+              text: truncate(tagEl.text(), 40),
+            });
+          }
+        }
+        continue;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        const items = el.children('li').toArray();
+        const entry = register(el, 'list', {
+          customId: `s${slideIndex}-list-${nextNumber('list')}`,
+          text: `${items.length} item${items.length === 1 ? '' : 's'}`,
+        });
+        items.forEach((liNode, liIdx) => {
+          const liEl = $(liNode);
+          register(liEl, 'list-item', {
+            parent: entry.id,
+            customId: `${entry.id}-item-${liIdx + 1}`,
+            defaultEffect: 'rise',
+            text: truncate(liEl.text()),
+          });
+        });
+        continue;
+      }
+
+      if (tag === 'table') {
+        const rows = el.find('thead > tr, tbody > tr').toArray();
+        const entry = register(el, 'table', {
+          customId: `s${slideIndex}-table-${nextNumber('table')}`,
+          text: `${rows.length} row${rows.length === 1 ? '' : 's'}`,
+        });
+        rows.forEach((trNode, trIdx) => {
+          const trEl = $(trNode);
+          register(trEl, 'table-row', {
+            parent: entry.id,
+            customId: `${entry.id}-row-${trIdx + 1}`,
+            defaultEffect: 'fade',
+            text: truncate(trEl.text()),
+          });
+        });
+        continue;
+      }
+
+      if (tag === 'p') {
+        if (isSplitOnly($, el)) continue;
+        if (el.find('a[href="#cap"]').length) {
+          register(el, 'caption', {
+            customId: `s${slideIndex}-caption-${nextNumber('caption')}`,
+            text: truncate(el.text()),
+          });
+          continue;
+        }
+        const meaningful = meaningfulChildren($, el);
+        if (meaningful.length === 1 && meaningful[0].type === 'tag') {
+          const only = $(meaningful[0]);
+          const onlyTag = meaningful[0].tagName?.toLowerCase();
+          if (onlyTag === 'mjx-container' && only.attr('display') === 'true') {
+            const num = nextNumber('formula');
+            register(only, 'formula', {
+              customId: `s${slideIndex}-formula-${num}`,
+              defaultEffect: 'write',
+              text: `Display formula ${num}`,
+            });
+            continue;
+          }
+          if (onlyTag === 'img' && only.attr('alt') !== 'split') {
+            register(only, 'image', {
+              customId: `s${slideIndex}-image-${nextNumber('image')}`,
+              text: truncate(only.attr('alt') || only.attr('src') || 'image'),
+            });
+            continue;
+          }
+        }
+        if (el.text().trim() || el.find('mjx-container, img').length) {
+          register(el, 'paragraph', {
+            customId: `s${slideIndex}-p-${nextNumber('paragraph')}`,
+            text: truncate(el.text() || 'paragraph'),
+          });
+        }
+        continue;
+      }
+
+      if (tag === 'img' && el.attr('alt') !== 'split') {
+        register(el, 'image', {
+          customId: `s${slideIndex}-image-${nextNumber('image')}`,
+          text: truncate(el.attr('alt') || el.attr('src') || 'image'),
+        });
+        continue;
+      }
+
+      if (tag === 'div') {
+        walkChildren(el);
+      }
+    }
+  }
+
+  walkChildren(section);
+
+  return {index: slideIndex, id, numericId, title, classes, elements};
+}

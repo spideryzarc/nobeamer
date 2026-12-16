@@ -2,8 +2,21 @@ export const effects = [
   'auto', 'fade', 'rise', 'write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open',
 ];
 
+export const highlightKinds = ['underline', 'outline', 'marker', 'pulse', 'glow'];
+
+export const transitionKinds = ['sheet', 'morph', 'wipe', 'dissolve', 'none'];
+
+// math-verified: at 30 fps morph, sheet, wipe and dissolve use 28, 21, 18 and 12 frames.
+export const defaultTransitionSeconds = {
+  morph: 0.94,
+  sheet: 0.7,
+  wipe: 0.6,
+  dissolve: 0.4,
+};
+
 export function themeEffect(element) {
   const tag = element.prop('tagName')?.toLowerCase();
+  if (tag === 'figure') return 'fade';
   if (element.is('mjx-container, mjx-container *')) return 'write';
   if (/^(?:marp-)?h[1-6]$/.test(tag)) return 'type';
   if (element.is('table')) return 'unroll';
@@ -48,9 +61,19 @@ export function backgroundPanel(slide) {
   return {side, bounds, image};
 }
 
+function normalizeTransition(transition) {
+  if (!transition) return {kind: undefined, duration: undefined};
+  if (typeof transition === 'string') return {kind: transition, duration: undefined};
+  return {kind: transition.kind, duration: transition.duration};
+}
+
 // A movable side photo carries the eye to the next slide. Otherwise the next slide arrives as a sheet of paper.
 export function chooseTransition({slide, transition, panel}, next) {
-  if (transition === 'none' || (!transition && slide === next.slide)) return undefined;
-  if (transition && transition !== 'morph') return transition;
-  return panel && next.panel && (panel.image || next.panel.image) ? 'morph' : 'sheet';
+  const {kind, duration} = normalizeTransition(transition);
+  if (kind === 'none' || (!kind && slide === next.slide)) return undefined;
+  if (kind && kind !== 'morph') {
+    return {kind, duration: duration ?? defaultTransitionSeconds[kind]};
+  }
+  const resolvedKind = panel && next.panel && (panel.image || next.panel.image) ? 'morph' : 'sheet';
+  return {kind: resolvedKind, duration: duration ?? defaultTransitionSeconds[resolvedKind]};
 }

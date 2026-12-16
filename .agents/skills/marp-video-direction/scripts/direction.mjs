@@ -1,33 +1,43 @@
 import {loadPackage} from './dependencies.mjs';
-import {effects} from './nobeamer-motion.mjs';
+import {effects, highlightKinds, transitionKinds} from './nobeamer-motion.mjs';
 
 export const fps = 30;
-// Video transitions, independent of the deck's `transition` directive. "none" is a straight cut.
-const transitionKinds = ['sheet', 'morph', 'wipe', 'dissolve', 'none'];
-const [{unified}, {default: remarkParse}, {default: remarkMdx}] = await Promise.all(
-  ['unified', 'remark-parse', 'remark-mdx'].map(loadPackage),
-);
-const parser = unified().use(remarkParse).use(remarkMdx);
+export const defaultFps = 30;
 
-function elements(nodes, allowed) {
-  return nodes.map((node) => {
-    if (!['mdxJsxFlowElement', 'mdxJsxTextElement'].includes(node.type) || !Object.hasOwn(allowed, node.name)) {
-      throw new Error(`Expected ${Object.keys(allowed).join(', ')}${node.position ? ` at line ${node.position.start.line}` : ''}`);
+const yamlPkg = await loadPackage('yaml');
+const YAML = yamlPkg.default ?? yamlPkg;
+
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const allowedRootKeys = new Set(['source', 'narration', 'fps', 'scenes']);
+const allowedSceneKeys = new Set([
+  'slide', 'start', 'end', 'duration', 'initialVisibility', 'transition', 'cues', 'customTargets', 'actions',
+]);
+
+const actionSchemas = {
+  reveal: ['type', 'target', 'at', 'on', 'effect', 'duration', 'stagger'],
+  hide: ['type', 'target', 'at', 'on', 'effect', 'duration', 'stagger'],
+  zoom: ['type', 'target', 'at', 'on', 'scale', 'padding', 'duration'],
+  pan: ['type', 'x', 'y', 'scale', 'at', 'on', 'duration'],
+  resetView: ['type', 'at', 'on', 'duration'],
+  highlight: ['type', 'target', 'at', 'on', 'kind', 'color', 'duration', 'persist', 'stagger'],
+  clearHighlight: ['type', 'target', 'at', 'on', 'duration', 'stagger'],
+  spotlight: ['type', 'target', 'at', 'on', 'dim', 'padding', 'radius', 'duration'],
+  clearSpotlight: ['type', 'at', 'on', 'duration'],
+  transform: ['type', 'target', 'at', 'on', 'dx', 'dy', 'scale', 'rotate', 'duration', 'stagger'],
+  resetTransform: ['type', 'target', 'at', 'on', 'duration', 'stagger'],
+};
+
+function checkAllowedKeys(obj, allowed, context) {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      throw new Error(`Unknown property "${key}" in ${context}`);
     }
-    const props = {};
-    for (const attribute of node.attributes) {
-      if (attribute.type !== 'mdxJsxAttribute' || typeof attribute.value !== 'string' ||
-          !allowed[node.name].includes(attribute.name) || Object.hasOwn(props, attribute.name)) {
-        throw new Error(`Invalid attribute on <${node.name}> at line ${node.position.start.line}`);
-      }
-      props[attribute.name] = attribute.value;
-    }
-    return {tag: node.name, props, children: node.children};
-  });
+  }
 }
 
 function millisecondsAt(time) {
-  if (!/^\d{2,}:[0-5]\d\.\d{3}$/.test(time ?? '')) {
+  if (typeof time !== 'string' || !/^\d{2,}:[0-5]\d\.\d{3}$/.test(time)) {
     throw new Error(`Invalid time "${time}". Use MM:SS.mmm, or +MM:SS.mmm inside a scene to count from its start.`);
   }
   const [minutes, seconds, milliseconds] = time.split(/[:.]/).map(Number);
@@ -35,99 +45,337 @@ function millisecondsAt(time) {
 }
 
 // math-verified: 02:03.125 at 30 fps = 3694; 00:02.000 = 60; 00:16.000 = 480.
-const frameAt = (milliseconds) => Math.round(milliseconds * fps / 1000);
+const frameAt = (milliseconds, videoFps) => Math.round(milliseconds * videoFps / 1000);
+
+function assertFiniteNumber(value, name, context, {min, max, exclusiveMin} = {}) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`${context}: "${name}" must be a finite number`);
+  }
+  if (exclusiveMin !== undefined && value <= exclusiveMin) {
+    throw new Error(`${context}: "${name}" must be greater than ${exclusiveMin}`);
+  }
+  if (min !== undefined && value < min) {
+    throw new Error(`${context}: "${name}" must be >= ${min}`);
+  }
+  if (max !== undefined && value > max) {
+    throw new Error(`${context}: "${name}" must be <= ${max}`);
+  }
+}
 
 // Scene boundaries stay in milliseconds, so rounding to frames never accumulates across scenes.
-function sceneRange({slide, start, end, duration}, previousEnd) {
-  if (!slide) throw new Error('<Scene> requires a slide');
-  if (Boolean(end) === Boolean(duration)) throw new Error(`Slide "${slide}" requires exactly one of end or duration`);
+function sceneRange({slide, start, end, duration}, previousEnd, videoFps) {
+  if (slide === undefined || slide === null || String(slide).trim() === '') {
+    throw new Error('Each scene requires a "slide" identifier');
+  }
+  if (Boolean(end) === Boolean(duration)) {
+    throw new Error(`Slide "${slide}" requires exactly one of "end" or "duration"`);
+  }
   const from = start ? millisecondsAt(start) : previousEnd;
   const to = end ? millisecondsAt(end) : from + millisecondsAt(duration);
-  if (from !== previousEnd || frameAt(to) <= frameAt(from)) {
+  if (from !== previousEnd || frameAt(to, videoFps) <= frameAt(from, videoFps)) {
     throw new Error(`Slide "${slide}" must start where the previous scene ends, from 00:00.000, and end later than it starts`);
   }
   return [from, to];
 }
 
-const sceneTags = {
-  Target: ['id', 'selector'],
-  Cue: ['id', 'at'],
-  Focus: ['target', 'at', 'on'],
-  ResetView: ['at', 'on'],
-  Reveal: ['target', 'at', 'on', 'effect'],
-  Accent: ['target', 'at', 'on', 'kind'],
-  Transition: ['kind'],
-};
-
-function named(nodes, tag, property) {
-  const entries = new Map();
-  for (const {props} of nodes.filter((node) => node.tag === tag)) {
-    if (!props.id || !props[property] || entries.has(props.id)) {
-      throw new Error(`<${tag}> requires a unique id and a ${property}`);
+function parseTransition(transition, slide) {
+  if (transition === undefined || transition === null) return undefined;
+  if (typeof transition === 'string') {
+    if (!transitionKinds.includes(transition)) {
+      throw new Error(`Slide "${slide}": invalid transition kind "${transition}". Expected one of ${transitionKinds.join(', ')}`);
     }
-    entries.set(props.id, props[property]);
+    return {kind: transition};
   }
-  return entries;
+  if (!isPlainObject(transition)) {
+    throw new Error(`Slide "${slide}": transition must be a string or an object { kind, duration }`);
+  }
+  checkAllowedKeys(transition, new Set(['kind', 'duration']), `transition on slide "${slide}"`);
+  if (!transitionKinds.includes(transition.kind)) {
+    throw new Error(`Slide "${slide}": invalid transition kind "${transition.kind}". Expected one of ${transitionKinds.join(', ')}`);
+  }
+  if (transition.duration !== undefined) {
+    assertFiniteNumber(transition.duration, 'duration', `transition on slide "${slide}"`, {exclusiveMin: 0});
+  }
+  return {kind: transition.kind, ...(transition.duration !== undefined ? {duration: transition.duration} : {})};
+}
+
+function normalizeTargetList(target, context, {required = true} = {}) {
+  if (target === undefined || target === null) {
+    if (required) throw new Error(`${context}: "target" is required`);
+    return [];
+  }
+  const list = Array.isArray(target) ? target : [target];
+  if (!list.length || list.some((item) => typeof item !== 'string' || !item.trim())) {
+    throw new Error(`${context}: "target" must be a non-empty string or array of non-empty strings`);
+  }
+  return list;
+}
+
+function resolveActionMilliseconds(action, cues, sceneFrom, context) {
+  const hasAt = action.at !== undefined && action.at !== null;
+  const hasOn = action.on !== undefined && action.on !== null;
+  if (hasAt === hasOn) {
+    throw new Error(`${context}: requires exactly one of "at" or "on"`);
+  }
+  let timeSpec = action.at;
+  if (hasOn) {
+    if (typeof action.on !== 'string' || !cues.has(action.on)) {
+      throw new Error(`${context}: unknown cue "${action.on}"`);
+    }
+    timeSpec = cues.get(action.on);
+  }
+  if (typeof timeSpec !== 'string') {
+    throw new Error(`${context}: time must be a string in MM:SS.mmm or +MM:SS.mmm`);
+  }
+  return timeSpec.startsWith('+') ? sceneFrom + millisecondsAt(timeSpec.slice(1)) : millisecondsAt(timeSpec);
+}
+
+function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
+  const context = `Slide "${slide}" action #${idx + 1} (${action?.type ?? 'unknown'})`;
+  if (!isPlainObject(action)) throw new Error(`${context}: action must be an object`);
+  const {type} = action;
+  if (!type || !Object.hasOwn(actionSchemas, type)) {
+    throw new Error(`Slide "${slide}" action #${idx + 1}: unknown action type "${type}"`);
+  }
+  checkAllowedKeys(action, new Set(actionSchemas[type]), context);
+
+  const baseMs = resolveActionMilliseconds(action, cues, from, context);
+  const baseFrame = frameAt(baseMs, videoFps);
+  if (baseFrame < start || baseFrame >= end) {
+    throw new Error(`${context}: timestamp falls outside slide "${slide}"`);
+  }
+
+  if (action.duration !== undefined) {
+    assertFiniteNumber(action.duration, 'duration', context, {exclusiveMin: 0});
+  }
+  if (action.stagger !== undefined) {
+    assertFiniteNumber(action.stagger, 'stagger', context, {min: 0});
+  }
+  const staggerMs = (action.stagger ?? 0) * 1000;
+
+  const expandPerTarget = (targets, makePayload) => targets.map((target, itemIdx) => {
+    const itemMs = baseMs + itemIdx * staggerMs;
+    const itemFrame = frameAt(itemMs, videoFps);
+    if (itemFrame < start || itemFrame >= end) {
+      throw new Error(`${context}: staggered target "${target}" falls outside slide "${slide}"`);
+    }
+    return {type, frame: itemFrame - start, order: idx, subOrder: itemIdx, target, ...makePayload(target)};
+  });
+
+  switch (type) {
+    case 'reveal': {
+      const targets = normalizeTargetList(action.target, context);
+      const effect = action.effect ?? 'auto';
+      if (!effects.includes(effect)) {
+        throw new Error(`${context}: unknown reveal effect "${effect}"`);
+      }
+      return expandPerTarget(targets, () => ({
+        effect,
+        ...(action.duration !== undefined ? {duration: action.duration} : {}),
+      }));
+    }
+    case 'hide': {
+      const targets = normalizeTargetList(action.target, context);
+      const effect = action.effect ?? 'fade';
+      if (!effects.includes(effect) || effect === 'auto') {
+        throw new Error(`${context}: invalid hide effect "${effect}"`);
+      }
+      return expandPerTarget(targets, () => ({
+        effect,
+        ...(action.duration !== undefined ? {duration: action.duration} : {}),
+      }));
+    }
+    case 'zoom': {
+      const targets = normalizeTargetList(action.target, context);
+      const scale = action.scale ?? 1.45;
+      if (scale !== 'auto') {
+        assertFiniteNumber(scale, 'scale', context, {exclusiveMin: 0});
+      }
+      const padding = action.padding ?? 48;
+      assertFiniteNumber(padding, 'padding', context, {min: 0});
+      return [{
+        type, frame: baseFrame - start, order: idx, subOrder: 0,
+        targets, scale, padding, duration: action.duration ?? 0.6,
+      }];
+    }
+    case 'pan': {
+      assertFiniteNumber(action.x, 'x', context, {min: 0, max: 100});
+      assertFiniteNumber(action.y, 'y', context, {min: 0, max: 100});
+      if (action.scale !== undefined) {
+        assertFiniteNumber(action.scale, 'scale', context, {exclusiveMin: 0});
+      }
+      return [{
+        type, frame: baseFrame - start, order: idx, subOrder: 0,
+        x: action.x, y: action.y,
+        ...(action.scale !== undefined ? {scale: action.scale} : {}),
+        duration: action.duration ?? 0.6,
+      }];
+    }
+    case 'resetView': {
+      return [{
+        type, frame: baseFrame - start, order: idx, subOrder: 0,
+        duration: action.duration ?? 0.6,
+      }];
+    }
+    case 'highlight': {
+      const targets = normalizeTargetList(action.target, context);
+      const kind = action.kind ?? 'underline';
+      if (!highlightKinds.includes(kind)) {
+        throw new Error(`${context}: unknown highlight kind "${kind}"`);
+      }
+      if (action.color !== undefined && (typeof action.color !== 'string' || !action.color.trim())) {
+        throw new Error(`${context}: "color" must be a non-empty CSS color string`);
+      }
+      if (action.persist !== undefined && typeof action.persist !== 'boolean') {
+        throw new Error(`${context}: "persist" must be a boolean`);
+      }
+      return expandPerTarget(targets, () => ({
+        kind,
+        ...(action.color ? {color: action.color} : {}),
+        duration: action.duration ?? 1.8,
+        persist: action.persist ?? false,
+      }));
+    }
+    case 'clearHighlight': {
+      const targets = normalizeTargetList(action.target, context, {required: false});
+      if (!targets.length) {
+        return [{
+          type, frame: baseFrame - start, order: idx, subOrder: 0,
+          target: null, duration: action.duration ?? 0.3,
+        }];
+      }
+      return expandPerTarget(targets, () => ({duration: action.duration ?? 0.3}));
+    }
+    case 'spotlight': {
+      const targets = normalizeTargetList(action.target, context);
+      const dim = action.dim ?? 0.55;
+      assertFiniteNumber(dim, 'dim', context, {exclusiveMin: 0, max: 0.95});
+      const padding = action.padding ?? 14;
+      assertFiniteNumber(padding, 'padding', context, {min: 0});
+      const radius = action.radius ?? 12;
+      assertFiniteNumber(radius, 'radius', context, {min: 0});
+      return [{
+        type, frame: baseFrame - start, order: idx, subOrder: 0,
+        targets, dim, padding, radius, duration: action.duration ?? 0.45,
+      }];
+    }
+    case 'clearSpotlight': {
+      return [{
+        type, frame: baseFrame - start, order: idx, subOrder: 0,
+        duration: action.duration ?? 0.4,
+      }];
+    }
+    case 'transform': {
+      const targets = normalizeTargetList(action.target, context);
+      const dx = action.dx ?? 0;
+      const dy = action.dy ?? 0;
+      const scale = action.scale ?? 1;
+      const rotate = action.rotate ?? 0;
+      assertFiniteNumber(dx, 'dx', context);
+      assertFiniteNumber(dy, 'dy', context);
+      assertFiniteNumber(scale, 'scale', context, {exclusiveMin: 0});
+      assertFiniteNumber(rotate, 'rotate', context);
+      return expandPerTarget(targets, () => ({
+        dx, dy, scale, rotate, duration: action.duration ?? 0.5,
+      }));
+    }
+    case 'resetTransform': {
+      const targets = normalizeTargetList(action.target, context);
+      return expandPerTarget(targets, () => ({duration: action.duration ?? 0.5}));
+    }
+  }
 }
 
 export function readDirection(markup) {
-  const [deck, extra] = elements(parser.parse(markup).children, {Deck: ['source', 'narration']});
-  if (!deck?.props.source?.endsWith('.marp.md') || extra) {
-    throw new Error('Expected one <Deck source="…marp.md">');
+  let doc;
+  try {
+    doc = YAML.parse(markup);
+  } catch (error) {
+    throw new Error(`Invalid YAML direction file: ${error.message}`);
   }
+  if (!isPlainObject(doc)) throw new Error('Direction file must be a YAML mapping at the root');
+  checkAllowedKeys(doc, allowedRootKeys, 'direction root');
+
+  if (typeof doc.source !== 'string' || !doc.source.endsWith('.marp.md')) {
+    throw new Error('Expected "source" pointing to a .marp.md deck');
+  }
+  if (doc.narration !== undefined && doc.narration !== null && typeof doc.narration !== 'string') {
+    throw new Error('"narration" must be a file path string or null');
+  }
+  const videoFps = doc.fps ?? defaultFps;
+  if (!Number.isInteger(videoFps) || videoFps <= 0) {
+    throw new Error('"fps" must be a positive integer');
+  }
+  if (!Array.isArray(doc.scenes) || !doc.scenes.length) {
+    throw new Error('The deck needs a non-empty "scenes" list');
+  }
+
   let previousEnd = 0;
-  const scenes = elements(deck.children, {Scene: ['slide', 'start', 'end', 'duration']}).map(({props, children}) => {
-    const {slide} = props;
-    const [from, to] = sceneRange(props, previousEnd);
-    const start = frameAt(from);
-    const end = frameAt(to);
+  const scenes = doc.scenes.map((rawScene, sceneIdx) => {
+    if (!isPlainObject(rawScene)) {
+      throw new Error(`Scene #${sceneIdx + 1} must be a YAML mapping`);
+    }
+    checkAllowedKeys(rawScene, allowedSceneKeys, `scene #${sceneIdx + 1}`);
+    const slide = rawScene.slide === undefined || rawScene.slide === null ? '' : String(rawScene.slide);
+    const [from, to] = sceneRange({...rawScene, slide}, previousEnd, videoFps);
+    const start = frameAt(from, videoFps);
+    const end = frameAt(to, videoFps);
     previousEnd = to;
-    const frameIn = (time) => frameAt(time?.startsWith('+') ? from + millisecondsAt(time.slice(1)) : millisecondsAt(time));
 
-    // A single plain-text-free paragraph can contain consecutive self-closing MDX tags.
-    const tags = elements(children.flatMap((node) => node.type === 'paragraph' ? node.children : [node])
-      .filter((node) => node.type !== 'text' || node.value.trim()), sceneTags);
-    if (tags.some((node) => node.children.length)) throw new Error('Scene tags must be empty');
-
-    const targets = named(tags, 'Target', 'selector');
-    const cues = named(tags, 'Cue', 'at');
-    const markers = [...cues].map(([id, time]) => {
-      const frame = frameIn(time);
-      if (frame < start || frame >= end) throw new Error(`Cue outside slide "${slide}": ${time}`);
-      return {id, frame: frame - start};
-    });
-    const transitions = tags.filter((node) => node.tag === 'Transition');
-    if (transitions.length > 1 || transitions.some((node) => !transitionKinds.includes(node.props.kind))) {
-      throw new Error(`Use at most one transition per scene, with kind ${transitionKinds.join(', ')}`);
+    const initialVisibility = rawScene.initialVisibility ?? 'hidden';
+    if (!['hidden', 'visible'].includes(initialVisibility)) {
+      throw new Error(`Slide "${slide}": initialVisibility must be "hidden" or "visible"`);
     }
 
-    const actions = tags.filter(({tag}) => ['Focus', 'ResetView', 'Reveal', 'Accent'].includes(tag))
-      .map(({tag, props: {at, on, target, effect = 'auto', kind = 'underline'}}) => {
-        if (Boolean(at) === Boolean(on) || (on && !cues.has(on))) {
-          throw new Error(`<${tag}> requires exactly one at time or valid on cue`);
+    const transition = parseTransition(rawScene.transition, slide);
+
+    const cues = new Map();
+    const markers = [];
+    if (rawScene.cues !== undefined) {
+      if (!isPlainObject(rawScene.cues)) {
+        throw new Error(`Slide "${slide}": "cues" must be a mapping of cueId -> time`);
+      }
+      for (const [id, timeSpec] of Object.entries(rawScene.cues)) {
+        if (typeof timeSpec !== 'string') {
+          throw new Error(`Slide "${slide}": cue "${id}" time must be a string`);
         }
-        const time = frameIn(on ? cues.get(on) : at);
-        if (time < start || time >= end) throw new Error(`<${tag}> falls outside slide "${slide}": ${on ?? at}`);
-        if (tag !== 'ResetView' && !targets.has(target)) throw new Error(`Unknown target "${target}"`);
-        if (tag === 'Reveal' && !effects.includes(effect)) {
-          throw new Error(`Unknown reveal effect "${effect}"`);
+        const ms = timeSpec.startsWith('+') ? from + millisecondsAt(timeSpec.slice(1)) : millisecondsAt(timeSpec);
+        const frame = frameAt(ms, videoFps);
+        if (frame < start || frame >= end) {
+          throw new Error(`Cue "${id}" outside slide "${slide}": ${timeSpec}`);
         }
-        if (tag === 'Accent' && !['underline', 'outline'].includes(kind)) {
-          throw new Error(`Unknown accent kind "${kind}"`);
-        }
-        return {
-          tag, frame: time - start, target,
-          ...(tag === 'Reveal' ? {effect} : {}),
-          ...(tag === 'Accent' ? {kind} : {}),
-        };
-      }).sort((a, b) => a.frame - b.frame);
-    const reveals = actions.filter(({tag}) => tag === 'Reveal');
-    if (new Set(reveals.map(({target}) => target)).size !== reveals.length) {
-      throw new Error(`Each target can be revealed once on slide "${slide}"`);
+        cues.set(id, timeSpec);
+        markers.push({id, frame: frame - start});
+      }
     }
-    return {slide, start, end, targets, actions, markers, transition: transitions[0]?.props.kind};
+
+    const customTargets = new Map();
+    if (rawScene.customTargets !== undefined) {
+      if (!isPlainObject(rawScene.customTargets)) {
+        throw new Error(`Slide "${slide}": "customTargets" must be a mapping of id -> CSS selector`);
+      }
+      for (const [id, selector] of Object.entries(rawScene.customTargets)) {
+        if (!id || typeof selector !== 'string' || !selector.trim()) {
+          throw new Error(`Slide "${slide}": customTarget "${id}" requires a non-empty CSS selector`);
+        }
+        customTargets.set(id, selector);
+      }
+    }
+
+    const rawActions = rawScene.actions ?? [];
+    if (!Array.isArray(rawActions)) {
+      throw new Error(`Slide "${slide}": "actions" must be a list`);
+    }
+    const actions = rawActions
+      .flatMap((action, idx) => parseAction(action, idx, {slide, cues, from, start, end, videoFps}))
+      .sort((a, b) => (a.frame - b.frame) || (a.order - b.order) || (a.subOrder - b.subOrder))
+      .map(({order, subOrder, ...rest}) => rest);
+
+    return {slide, start, end, initialVisibility, transition, customTargets, actions, markers};
   });
-  if (!scenes.length) throw new Error('The deck needs at least one scene');
-  if (scenes.at(-1).transition) throw new Error('A transition requires a following scene');
-  return {...deck.props, scenes};
+
+  if (scenes.at(-1).transition) {
+    throw new Error('A transition requires a following scene');
+  }
+  return {source: doc.source, narration: doc.narration ?? null, fps: videoFps, scenes};
 }

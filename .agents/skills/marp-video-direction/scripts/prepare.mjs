@@ -2,8 +2,9 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, realpath, rename, writeFile} from 'node:fs/promises';
 import {dirname, extname, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {decomposeSlide} from './decompose.mjs';
 import {loadPackage} from './dependencies.mjs';
-import {fps, readDirection} from './direction.mjs';
+import {readDirection} from './direction.mjs';
 import {backgroundPanel, chooseTransition, themeEffect} from './nobeamer-motion.mjs';
 import {isWithin} from './project-paths.mjs';
 
@@ -11,11 +12,7 @@ const [{Marp}, {load}] = await Promise.all(['@marp-team/marp-core', 'cheerio'].m
 const themeDirectory = fileURLToPath(new URL('../../../..', import.meta.url));
 const assetToken = '__MARPV_ASSETS__';
 
-// Without a build directory, every input is validated and nothing is written.
-export async function prepareDeck({directionPath, project, build}, track = () => {}) {
-  track(directionPath);
-  const direction = readDirection(await readFile(directionPath, 'utf8'));
-  const markdownPath = resolve(dirname(directionPath), direction.source);
+export async function compileDeck({markdownPath, project}, track = () => {}) {
   track(markdownPath);
   const markdown = await realpath(markdownPath);
   if (!isWithin(project, markdown)) throw new Error('Deck source is outside the project');
@@ -40,6 +37,41 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
   marp.themeSet.add(themeCss);
   const {html, css} = marp.render(await readFile(markdown, 'utf8'));
   const $ = load(html, null, false);
+
+  let size;
+  const slides = [];
+  $('.marpit > svg').each((idx, el) => {
+    const svg = $(el);
+    const [, , width, height] = (svg.attr('viewBox') ?? '').split(/\s+/).map(Number);
+    if (!width || !height) throw new Error(`Slide ${idx + 1} has an invalid viewBox`);
+    size ??= {width, height};
+    if (width !== size.width || height !== size.height) throw new Error('All scenes must share slide dimensions');
+    const info = decomposeSlide($, svg, idx + 1);
+    const panel = backgroundPanel(svg);
+    slides.push({...info, panel, svg});
+  });
+  if (!slides.length) throw new Error('No slides found in deck');
+  return {$, css, theme, themeCss, markdown, size, slides};
+}
+
+export async function inspectDeck({markdownPath, project}) {
+  const {markdown, size, slides} = await compileDeck({markdownPath, project});
+  return {
+    deck: relative(project, markdown),
+    size,
+    slides: slides.map(({index, id, numericId, title, classes, elements}) => ({
+      index, id, numericId, title, classes, elements,
+    })),
+  };
+}
+
+// Without a build directory, every input is validated and nothing is written.
+export async function prepareDeck({directionPath, project, build}, track = () => {}) {
+  track(directionPath);
+  const direction = readDirection(await readFile(directionPath, 'utf8'));
+  const markdownPath = resolve(dirname(directionPath), direction.source);
+  const {$, css, theme, themeCss, markdown, size, slides} = await compileDeck({markdownPath, project}, track);
+
   const assetsDir = build && resolve(build, 'public/deck-assets');
   if (build) await mkdir(assetsDir, {recursive: true});
 
@@ -48,7 +80,7 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
     const path = resolve(from, decodeURIComponent(value));
     track(path);
     const source = await realpath(path);
-    if (!isWithin(project, source) && !(theme !== localTheme && from === dirname(theme) && isWithin(themeDirectory, source))) {
+    if (!isWithin(project, source) && !(theme !== localThemePath(project) && from === dirname(theme) && isWithin(themeDirectory, source))) {
       throw new Error(`Asset outside the project: "${value}"`);
     }
     if (!copied.has(source)) {
@@ -82,30 +114,45 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
   const themeAssets = new Set();
   const cssWithoutRemoteFonts = css.replace(/@import url\(['"]https:\/\/fonts\.googleapis\.com[^'"]+['"]\);/, '');
   const stylesheet = await linkCss(cssWithoutRemoteFonts, dirname(theme), themeAssets);
-  let size;
+
   const scenes = [];
   for (const scene of direction.scenes) {
-    const matching = $('.marpit > svg').filter((_, el) =>
-      $(el).find('[id]').toArray().some((node) => $(node).attr('id') === scene.slide));
+    const matching = slides.filter((s) => s.id === scene.slide || s.numericId === scene.slide);
     if (matching.length !== 1) throw new Error(`Slide must match exactly once: "${scene.slide}"`);
-    const slide = matching.clone();
-    const [, , width, height] = slide.attr('viewBox').split(/\s+/).map(Number);
-    size ??= {width, height};
-    if (width !== size.width || height !== size.height) throw new Error('All scenes must share slide dimensions');
+    const matched = matching[0];
+    const slide = matched.svg.clone();
 
-    slide.find('blockquote, .math-resolution, a[href^="#card"]:not(:empty)').each((_, node) => {
-      const element = $(node);
-      if (!element.find('a[href="#d"], a[href="#d-l"], a[href="#d-c"], a[href="#d-r"]').length) {
-        element.attr('data-video-paper', '');
+    const sceneElements = matched.elements.map((entry) => ({...entry}));
+    const elementMap = new Map(sceneElements.map((entry) => [entry.id, entry]));
+
+    for (const [id, selector] of scene.customTargets) {
+      if (elementMap.has(id)) {
+        throw new Error(`Custom target "${id}" collides with an existing element ID on "${scene.slide}"`);
       }
-    });
-    const presets = new Map();
-    for (const [id, selector] of scene.targets) {
       const target = slide.find('section').find(selector);
-      if (target.length !== 1) throw new Error(`Target "${id}" must match once on "${scene.slide}": ${selector}`);
-      if (target.attr('data-video-target')) throw new Error(`Target "${id}" already has a name on "${scene.slide}"`);
-      target.attr('data-video-target', id);
-      presets.set(id, themeEffect(target));
+      if (target.length !== 1) {
+        throw new Error(`Custom target "${id}" must match once on "${scene.slide}": ${selector}`);
+      }
+      if (target.attr('data-el-id')) {
+        throw new Error(`Custom target "${id}" already has ID "${target.attr('data-el-id')}" on "${scene.slide}"`);
+      }
+      target.attr('data-el-id', id);
+      target.attr('data-el-kind', 'custom');
+      const customEntry = {
+        id, kind: 'custom', parent: null, children: [], defaultEffect: themeEffect(target), text: id,
+      };
+      sceneElements.push(customEntry);
+      elementMap.set(id, customEntry);
+    }
+
+    const available = () => [...elementMap.keys()].join(', ');
+    for (const action of scene.actions) {
+      const refs = action.targets ?? (action.target ? [action.target] : []);
+      for (const ref of refs) {
+        if (!elementMap.has(ref)) {
+          throw new Error(`Unknown target "${ref}" on slide "${scene.slide}". Available IDs: ${available()}`);
+        }
+      }
     }
 
     const assets = new Set(themeAssets);
@@ -116,12 +163,25 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       const style = element.attr('style');
       if (style?.includes('url(')) element.attr('style', await linkCss(style, dirname(markdown), assets));
     }
-    const actions = scene.actions.map((action) => action.effect === 'auto'
-      ? {...action, effect: presets.get(action.target)} : action);
+
+    const actions = scene.actions.map((action) => (
+      action.type === 'reveal' && action.effect === 'auto'
+        ? {...action, effect: elementMap.get(action.target).defaultEffect}
+        : action
+    ));
+
     scenes.push({
-      start: scene.start, end: scene.end, slide: scene.slide, transition: scene.transition,
-      actions, markers: scene.markers, panel: backgroundPanel(slide),
-      markup: `<div class="marpit">${$.html(slide)}</div>`, assets: [...assets],
+      start: scene.start,
+      end: scene.end,
+      slide: scene.slide,
+      initialVisibility: scene.initialVisibility,
+      transition: scene.transition,
+      elements: sceneElements.map(({id, kind, parent}) => ({id, kind, parent})),
+      actions,
+      markers: scene.markers,
+      panel: matched.panel,
+      markup: `<div class="marpit">${$.html(slide)}</div>`,
+      assets: [...assets],
     });
   }
 
@@ -130,13 +190,24 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
     const next = scenes[index + 1];
     if (next) scene.transition = chooseTransition(scene, next);
   }
-  const summary = {scenes: scenes.length, frames: scenes.at(-1).end, deck: relative(project, markdown)};
+
+  const summary = {
+    scenes: scenes.length,
+    frames: scenes.at(-1).end,
+    fps: direction.fps,
+    deck: relative(project, markdown),
+  };
   if (!build) return summary;
+
   const manifest = resolve(build, 'src/prepared.json');
   const temporary = `${manifest}.${process.pid}.tmp`;
   const ground = themeCss.match(/--ground:\s*([^;]+);/)?.[1];
-  await writeFile(temporary, JSON.stringify({fps, ...size, audio, stylesheet, ground, scenes}));
+  await writeFile(temporary, JSON.stringify({fps: direction.fps, ...size, audio, stylesheet, ground, scenes}));
   await rename(temporary, manifest);
   console.log(`Prepared ${summary.scenes} scenes from ${summary.deck}`);
   return summary;
+}
+
+function localThemePath(project) {
+  return resolve(project, 'nobeamer.css');
 }

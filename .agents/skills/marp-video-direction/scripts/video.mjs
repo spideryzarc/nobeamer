@@ -4,22 +4,26 @@ import {copyFile, lstat, mkdir, mkdtemp, open, realpath, writeFile} from 'node:f
 import {basename, dirname, extname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
-import {findCommand, getDependencies} from './dependencies.mjs';
+import {findCommand, getDependencies, loadPackage} from './dependencies.mjs';
 import {isWithin} from './project-paths.mjs';
 
 const scripts = fileURLToPath(new URL('.', import.meta.url));
+const isDirectionFile = (path) => Boolean(path && /\.video\.ya?ml$/i.test(path));
 
 const usage = `Usage:
-  node video.mjs check scratch/nobeamer-video/<job>/<deck>.marp.mdx
-  node video.mjs preview scratch/nobeamer-video/<job>/<deck>.marp.mdx [--port 3000]
-  node video.mjs render scratch/nobeamer-video/<job>/<deck>.marp.mdx --output <file.mp4>
-preview and render accept --browser-executable <path>. check needs neither Remotion nor a browser.`;
+  node video.mjs inspect <deck.marp.md> [--out <elements.yaml>] [--format yaml|json]
+  node video.mjs check scratch/nobeamer-video/<job>/<deck>.video.yaml
+  node video.mjs preview scratch/nobeamer-video/<job>/<deck>.video.yaml [--port 3000]
+  node video.mjs render scratch/nobeamer-video/<job>/<deck>.video.yaml --output <file.mp4>
+preview and render accept --browser-executable <path>. inspect and check need neither Remotion nor a browser.`;
 
 async function run() {
   const {positionals: [mode, entry, extra], values} = parseArgs({
     allowPositionals: true,
     options: {
       help: {type: 'boolean', short: 'h'},
+      out: {type: 'string'},
+      format: {type: 'string'},
       output: {type: 'string'},
       port: {type: 'string'},
       'browser-executable': {type: 'string'},
@@ -29,12 +33,54 @@ async function run() {
     console.log(usage);
     return;
   }
-  if (!['check', 'preview', 'render'].includes(mode) || !entry?.endsWith('.marp.mdx') || extra ||
+
+  if (mode === 'inspect') {
+    if (!entry?.endsWith('.marp.md') || extra || values.output || values.port || values['browser-executable']) {
+      throw new Error(usage);
+    }
+    const format = values.format ?? 'yaml';
+    if (!['yaml', 'json'].includes(format)) {
+      throw new Error('Format must be "yaml" or "json"');
+    }
+    await getDependencies({remotion: false});
+    const [{inspectDeck}, yamlPkg] = await Promise.all([
+      import('./prepare.mjs'),
+      loadPackage('yaml'),
+    ]);
+    const YAML = yamlPkg.default ?? yamlPkg;
+    const project = await realpath(process.cwd());
+    const markdownPath = resolve(entry);
+    const manifest = await inspectDeck({markdownPath, project});
+    const serialized = format === 'json'
+      ? `${JSON.stringify(manifest, null, 2)}\n`
+      : YAML.stringify(manifest);
+
+    if (values.out) {
+      const outPath = resolve(values.out);
+      const outDir = dirname(outPath);
+      await mkdir(outDir, {recursive: true});
+      const realOutDir = await realpath(outDir);
+      if (!isWithin(project, realOutDir)) {
+        throw new Error('Keep inspected output inside the deck project');
+      }
+      await writeFile(resolve(realOutDir, basename(outPath)), serialized, 'utf8');
+      console.log(`Wrote ${values.out}`);
+    } else {
+      process.stdout.write(serialized);
+    }
+    return;
+  }
+
+  if (!['check', 'preview', 'render'].includes(mode) || !isDirectionFile(entry) || extra ||
+      values.out || values.format ||
       (mode === 'render' ? !values.output || values.port : values.output) ||
-      (mode === 'check' && (values.port || values['browser-executable']))) throw new Error(usage);
+      (mode === 'check' && (values.port || values['browser-executable']))) {
+    throw new Error(usage);
+  }
+
   const {cli, modules} = await getDependencies({remotion: mode !== 'check'});
-  const [{prepareDeck}, {preview}, {fps}] = await Promise.all(
-    ['./prepare.mjs', './preview.mjs', './direction.mjs'].map((module) => import(module)),
+  const [{prepareDeck}, {preview}] = await Promise.all(
+    ['./prepare.mjs', './preview.mjs'].map((module) => import(module)),
   );
 
   let browser = values['browser-executable'] ? resolve(values['browser-executable']) : null;
@@ -61,7 +107,7 @@ async function run() {
   }
 
   if (mode === 'check') {
-    const {scenes, frames, deck} = await prepareDeck({directionPath, project});
+    const {scenes, frames, fps, deck} = await prepareDeck({directionPath, project});
     const seconds = frames / fps;
     const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${(seconds % 60).toFixed(3).padStart(6, '0')}`;
     console.log(`Valid: ${scenes} scenes, ${clock}, from ${deck}`);

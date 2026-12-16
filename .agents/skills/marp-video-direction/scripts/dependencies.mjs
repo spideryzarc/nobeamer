@@ -1,5 +1,5 @@
 import {constants} from 'node:fs';
-import {access, realpath} from 'node:fs/promises';
+import {access, realpath, stat} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {homedir} from 'node:os';
 import {basename, delimiter, dirname, resolve} from 'node:path';
@@ -20,29 +20,66 @@ export async function findCommand(name) {
   return null;
 }
 
-// The location the guide installs to. Only `check` reads it without the command on PATH.
-const guideInstall = resolve(process.env.XDG_DATA_HOME || resolve(homedir(), '.local/share'),
-  'nobeamer-video/dependencies/node_modules');
+async function isExecutable(path) {
+  try {
+    await access(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function isDirectory(path) {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+const sharedInstall = resolve(
+  process.env.XDG_DATA_HOME || resolve(homedir(), '.local/share'),
+  'nobeamer-video/dependencies/node_modules',
+);
 
 let runtime;
-export function getDependencies({remotion = true} = {}) {
-  runtime ??= discoverDependencies(remotion);
+export function getDependencies({remotion = true, project = process.cwd()} = {}) {
+  runtime ??= discoverDependencies(remotion, project);
   return runtime;
 }
 
-async function discoverDependencies(remotion) {
+async function discoverDependencies(remotion, project) {
+  const scratchModules = resolve(project, 'scratch/nobeamer-video/dependencies/node_modules');
+  const scratchBin = resolve(scratchModules, '.bin/remotion');
+  if (await isExecutable(scratchBin)) {
+    return {cli: scratchBin, modules: scratchModules, require: createRequire(resolve(scratchModules, 'index.js'))};
+  }
+  if (!remotion && await isDirectory(scratchModules)) {
+    return {cli: null, modules: scratchModules, require: createRequire(resolve(scratchModules, 'index.js'))};
+  }
+
   const cli = await findCommand('remotion');
-  if (!cli && !remotion) {
-    return {cli: null, modules: guideInstall, require: createRequire(resolve(guideInstall, 'index.js'))};
+  if (cli) {
+    const entry = await realpath(cli);
+    const modules = dirname(dirname(dirname(entry)));
+    if (basename(modules) !== 'node_modules' || basename(dirname(entry)) !== 'cli' ||
+        basename(dirname(dirname(entry))) !== '@remotion') {
+      throw new Error(`Use the Remotion executable supplied by npm. See Dependencies in ${guide}`);
+    }
+    return {cli, modules, require: createRequire(entry)};
   }
-  if (!cli) throw new Error(`The remotion command is missing from PATH. See Dependencies in ${guide}`);
-  const entry = await realpath(cli);
-  const modules = dirname(dirname(dirname(entry)));
-  if (basename(modules) !== 'node_modules' || basename(dirname(entry)) !== 'cli' ||
-      basename(dirname(dirname(entry))) !== '@remotion') {
-    throw new Error(`Use the Remotion executable supplied by npm. See Dependencies in ${guide}`);
+
+  const sharedBin = resolve(sharedInstall, '.bin/remotion');
+  if (await isExecutable(sharedBin)) {
+    return {cli: sharedBin, modules: sharedInstall, require: createRequire(resolve(sharedInstall, 'index.js'))};
   }
-  return {cli, modules, require: createRequire(entry)};
+  if (!remotion) {
+    return {cli: null, modules: sharedInstall, require: createRequire(resolve(sharedInstall, 'index.js'))};
+  }
+
+  throw new Error(
+    `Remotion is missing. Install dependencies in scratch/nobeamer-video/dependencies or add remotion to PATH. See Dependencies in ${guide}`,
+  );
 }
 
 export async function loadPackage(name) {

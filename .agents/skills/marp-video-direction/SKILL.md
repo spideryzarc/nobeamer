@@ -1,37 +1,81 @@
 ---
 name: marp-video-direction
-description: Author declarative .marp.mdx video direction from a nobeamer Marp deck. Use for timing, element reveals, transitions, optional narration cues, and reviewing or exporting the resulting Remotion composition.
+description: Decompose a nobeamer Marp deck into identified elements and author declarative .video.yaml timelines. Use for element inspection, timing, reveals/hides, camera zoom/pan, highlights, spotlights, transforms, transitions, optional narration cues, and reviewing or exporting the resulting Remotion composition.
 ---
 
 # Direct a video from a Marp deck
 
-1. Read the original `.marp.md` directly, along with any supplied narration or timed transcript. Keep the deck's wording, language, formulas, images, and theme in the original. Author the video direction yourself. Use the renderer to interpret and validate the direction you write.
-2. Create or edit `scratch/nobeamer-video/<job>/<deck>.marp.mdx` in the deck project. Before writing, check that existing directories and file symlinks resolve inside the project. Ensure the project's existing ignore rules cover the recipe and edit `.gitignore` only when needed and when its target is inside the project. Set `Deck source` to the original deck, relative to the recipe. For a deck at the project root, use `../../../deck.marp.md`.
-3. Write contiguous scenes from time zero. Identify each slide by its Marp heading ID or numeric slide ID. Give each target a CSS selector that resolves to one element on its slide. Sequence the events to support the explanation, revealing formulas, calculation rows, cards, and labels independently. Let `Reveal` use the theme preset unless the scene calls for an override. The renderer picks the slide transition. After a `morph`, time the next title to enter as the panel moves away.
-4. Write times as `MM:SS.mmm`. Give a silent scene a `duration` and time its events from the scene start with a leading `+`, so a change to one scene leaves the others intact. When the user supplies audio, use absolute times, reference it in `Deck narration` and use `Cue` to name verified moments in the track. If only an untimed script is available, report proposed timings as provisional. For a silent video, omit the narration attribute and report the timings as provisional. Use the pacing of the on-screen content.
-5. Run the script in `check` mode after each edit and correct the invalid targets and times it reports. Then run preview mode and look at the important beats in Studio. Save future edits in the recipe. Keep the recipe and all automatically generated files inside the deck project. Use render mode only when the user requests an export and provides a destination. Use a destination outside the project only if the user explicitly chooses it.
+1. **Inspect and decompose the deck first.** Run [scripts/video.mjs](scripts/video.mjs) in `inspect` mode on the `.marp.md` file (saving to `scratch/nobeamer-video/<job>/elements.yaml` or reading stdout) to obtain the catalog of slides and semantic element IDs (`s1-heading-1`, `s5-math-1-row-1`, `s2-postit-1`, etc.). Also read the original `.marp.md` and any supplied narration or timed transcript. Keep the deck's wording, language, formulas, images, and theme in the original.
+2. **Author the YAML timeline.** Create or edit `scratch/nobeamer-video/<job>/<deck>.video.yaml` in the deck project. Before writing, check that existing directories and file symlinks resolve inside the project. Ensure the project's existing ignore rules cover the recipe and edit `.gitignore` only when needed and when its target is inside the project. Set `source` to the original deck, relative to the recipe (for a deck at the project root, use `../../../deck.marp.md`).
+3. **Reference decomposed IDs freely.** Write contiguous scenes from `00:00.000`, identifying each slide by its Marp heading ID or numeric slide ID. All content elements start **hidden by default** at the start of each scene (`initialVisibility: hidden`, except `bg-image`; set `initialVisibility: visible` on a scene to override). Sequence actions freely across the 5 animation families (`reveal`/`hide`, `zoom`/`pan`/`resetView`, `highlight`/`clearHighlight`, `spotlight`/`clearSpotlight`, `transform`/`resetTransform`). Use `stagger` with `target: [...]` arrays to reveal lists or calculation rows in sequence. Use `customTargets` only as an escape hatch for CSS selectors not covered by the catalog.
+4. **Time scenes and cues.** Write times as `MM:SS.mmm`. Give a silent scene a `duration` and time its events from the scene start with a leading `+`, so changing one scene leaves the others intact. When the user supplies audio, use absolute times, reference it in `narration`, and use `cues` to name verified moments in the track. If only an untimed script is available, or for a silent video, report proposed timings as provisional.
+5. **Check, preview, and export.** Run `check` after each edit and fix any invalid IDs or times it reports. Then run `preview` and inspect the key beats in Remotion Studio. Keep the recipe and all automatically generated files inside the deck project. Use `render` only when the user explicitly requests an export and provides a destination.
 
-## Recipe format
+## Recipe format (`.video.yaml`)
 
-```mdx
-<Deck source="../../../deck.marp.md">
-  <Scene slide="example-slide" duration="00:05.000">
-    <Target id="detail" selector="blockquote" />
-    <Cue id="detail-in" at="+00:01.000" />
-    <Reveal target="detail" on="detail-in" />
-  </Scene>
-</Deck>
+```yaml
+source: ../../../deck.marp.md
+fps: 30
+scenes:
+  - slide: example-slide
+    duration: 00:08.000
+    cues:
+      intro: +00:00.500
+      focus: +00:02.500
+    actions:
+      - type: reveal
+        target: s1-heading-1
+        at: +00:00.100
+      - type: reveal
+        target: [s1-list-1-item-1, s1-list-1-item-2]
+        on: intro
+        effect: rise
+        stagger: 0.7
+      - type: zoom
+        target: s1-list-1-item-2
+        on: focus
+        scale: auto
+      - type: highlight
+        target: s1-list-1-item-2
+        at: +00:03.200
+        kind: marker
+        color: "#fde047"
+      - type: spotlight
+        target: s1-list-1-item-2
+        at: +00:04.200
+        dim: 0.55
+      - type: clearSpotlight
+        at: +00:06.200
+      - type: resetView
+        at: +00:06.500
 ```
 
-A scene takes exactly one of `duration` or `end`. Its `start` is optional and must match the end of the previous scene. `Reveal`, `Accent`, `Focus`, and `ResetView` take either `at` or `on`. `Accent` accepts `kind="underline"` or `"outline"`. `Transition` accepts `kind="sheet"`, `"morph"`, `"wipe"`, `"dissolve"`, or `"none"` and belongs to the outgoing scene. Without one, the renderer uses `morph` when a side photo can move between the two slides and `sheet` otherwise, so add the tag only to override that. The video has its own animations: ignore the deck's `transition` directive and the theme's CSS animations. A reveal can override its default with `type`, `write`, `from-left`, `from-right`, `paper-open`, `unroll`, `power`, `rise`, `pop`, or `fade`. For calculation rows, use individual MathJax SVG groups when present. Keep the recipe declarative with string attributes.
+- **Visibility (`reveal`, `hide`)**: `effect` accepts `auto` (`reveal` only), `fade`, `rise`, `write`, `pop`, `type`, `from-left`, `from-right`, `unroll`, `power`, `paper-open`, plus optional `duration` (seconds) and `stagger` (seconds). Elements can be revealed and hidden multiple times. If a container is revealed and its children have no own `reveal`, they appear with it; if children have their own `reveal`, they wait for their own timestamps.
+- **Camera (`zoom`, `pan`, `resetView`)**: `zoom` takes `target` (`string | string[]`), `scale` (number or `auto`), `padding`, and `duration`; `pan` takes `x` (0–100), `y` (0–100), optional `scale`, and `duration`.
+- **Emphasis (`highlight`, `clearHighlight`)**: `kind` accepts `underline`, `outline`, `marker`, `pulse`, `glow`, with optional `color`, `duration`, `persist` (`true`/`false`), and `stagger`.
+- **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `duration`) around one or more `target` IDs.
+- **Element motion (`transform`, `resetTransform`)**: animates `dx`, `dy`, `scale`, `rotate`, and `duration` on elements cleanly alongside reveals.
+- **Transitions (`transition`)**: optional per outgoing scene (`sheet`, `morph`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`). Without one, the renderer picks `morph` when a side photo moves between slides and `sheet` otherwise.
 
-## Check, preview and export
+## Commands
 
-Run [scripts/video.mjs](scripts/video.mjs) from the deck project. `check` validates the recipe, deck, selectors, and assets without Remotion, a browser, or generated files. Before preview or render, run `command -v remotion`. If the command, another npm dependency, or the export browser is missing, point the user to [Dependencies](references/usage.md#dependencies) and let them install or activate what they need. Keep package and browser installation in the user's hands.
+Run [scripts/video.mjs](scripts/video.mjs) from the deck project. `inspect` and `check` run without Remotion or a browser.
+
+If npm dependencies are missing (check whether `scratch/nobeamer-video/dependencies/node_modules` exists, or if `remotion` is on `PATH`), **install them automatically inside `scratch/nobeamer-video/dependencies`** after verifying `scratch/` is covered by `.gitignore`:
 
 ```sh
 skill_dir="/absolute/path/to/marp-video-direction"
-node "$skill_dir/scripts/video.mjs" check scratch/nobeamer-video/job/deck.marp.mdx
-node "$skill_dir/scripts/video.mjs" preview scratch/nobeamer-video/job/deck.marp.mdx
-node "$skill_dir/scripts/video.mjs" render scratch/nobeamer-video/job/deck.marp.mdx --output /chosen/path/video.mp4
+mkdir -p scratch/nobeamer-video/dependencies
+cp "$skill_dir/scripts/package.json" scratch/nobeamer-video/dependencies/
+npm install --omit=dev --prefix scratch/nobeamer-video/dependencies
+```
+
+Add `--omit=optional` if only `inspect` and `check` are needed without Remotion. Keep Chrome/Chromium browser installation for `render` in the user's hands if no browser executable is found.
+
+```sh
+skill_dir="/absolute/path/to/marp-video-direction"
+node "$skill_dir/scripts/video.mjs" inspect deck.marp.md --out scratch/nobeamer-video/job/elements.yaml
+node "$skill_dir/scripts/video.mjs" check scratch/nobeamer-video/job/deck.video.yaml
+node "$skill_dir/scripts/video.mjs" preview scratch/nobeamer-video/job/deck.video.yaml
+node "$skill_dir/scripts/video.mjs" render scratch/nobeamer-video/job/deck.video.yaml --output /chosen/path/video.mp4
 ```

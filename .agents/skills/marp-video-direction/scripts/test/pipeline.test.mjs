@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict';
+import {chmod, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {dirname, resolve} from 'node:path';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {getDependencies} from '../dependencies.mjs';
+
+const testDir = dirname(fileURLToPath(import.meta.url));
+const skillRoot = resolve(testDir, '../..');
+const repoRoot = resolve(skillRoot, '../../..');
+
+let depsAvailable = true;
+try {
+  await getDependencies({remotion: false, project: repoRoot});
+  const {loadPackage} = await import('../dependencies.mjs');
+  await Promise.all(['yaml', '@marp-team/marp-core', 'cheerio'].map(loadPackage));
+} catch {
+  depsAvailable = false;
+}
+
+const skipReason = depsAvailable
+  ? false
+  : 'npm dependencies (yaml, @marp-team/marp-core, cheerio) are not installed';
+
+test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions', async () => {
+  const {effects, highlightKinds, transitionKinds, chooseTransition} = await import('../nobeamer-motion.mjs');
+  assert.ok(effects.includes('paper-open'));
+  assert.deepEqual(highlightKinds, ['underline', 'outline', 'marker', 'pulse', 'glow']);
+  assert.ok(transitionKinds.includes('morph'));
+  assert.deepEqual(
+    chooseTransition({slide: 'a', transition: {kind: 'wipe', duration: 0.9}, panel: null}, {slide: 'b', panel: null}),
+    {kind: 'wipe', duration: 0.9},
+  );
+  assert.equal(
+    chooseTransition({slide: 'a', transition: {kind: 'none'}, panel: null}, {slide: 'b', panel: null}),
+    undefined,
+  );
+  assert.deepEqual(
+    chooseTransition(
+      {slide: 'a', transition: undefined, panel: {side: 'left', bounds: [0, 50], image: 'url(x)'}},
+      {slide: 'b', panel: {side: 'right', bounds: [60, 100], image: 'url(y)'}},
+    ),
+    {kind: 'morph', duration: 0.94},
+  );
+});
+
+test('dependencies.mjs prefers project scratch/nobeamer-video/dependencies', async () => {
+  const {execFile} = await import('node:child_process');
+  const {promisify} = await import('node:util');
+  const execFileAsync = promisify(execFile);
+  const tempProject = await mkdtemp(resolve(repoRoot, 'scratch/.test-deps-'));
+  try {
+    const modulesDir = resolve(tempProject, 'scratch/nobeamer-video/dependencies/node_modules');
+    const binDir = resolve(modulesDir, '.bin');
+    await mkdir(binDir, {recursive: true});
+    const fakeBin = resolve(binDir, 'remotion');
+    await writeFile(fakeBin, '#!/bin/sh\nexit 0\n');
+    await chmod(fakeBin, 0o755);
+
+    const depUrl = new URL('../dependencies.mjs', import.meta.url).href;
+    const {stdout} = await execFileAsync(process.execPath, [
+      '--input-type=module',
+      '-e',
+      `import {getDependencies} from ${JSON.stringify(depUrl)}; const res = await getDependencies({remotion: true, project: ${JSON.stringify(tempProject)}}); console.log(JSON.stringify({cli: res.cli, modules: res.modules}));`,
+    ]);
+    const parsed = JSON.parse(stdout.trim());
+    assert.equal(parsed.cli, fakeBin);
+    assert.equal(parsed.modules, modulesDir);
+  } finally {
+    await rm(tempProject, {recursive: true, force: true});
+  }
+});
+
+test('direction.mjs parses valid YAML timeline with all 5 animation families and stagger', {skip: skipReason}, async () => {
+  const {readDirection} = await import('../direction.mjs');
+  const yaml = `
+source: ../../../bhaskara.marp.md
+fps: 30
+scenes:
+  - slide: the-quadratic-formula
+    duration: "00:05.000"
+    transition:
+      kind: morph
+      duration: 0.8
+    cues:
+      intro: "+00:00.500"
+    actions:
+      - type: reveal
+        target: [s1-heading-1, s1-heading-2]
+        on: intro
+        stagger: 0.5
+      - type: hide
+        target: s1-heading-2
+        at: "+00:03.500"
+        effect: fade
+  - slide: example-calculation
+    duration: "00:08.000"
+    initialVisibility: hidden
+    actions:
+      - type: reveal
+        target: s5-math-1
+        at: "+00:00.200"
+      - type: reveal
+        target: [s5-math-1-row-1, s5-math-1-row-2, s5-math-1-row-3]
+        at: "+00:01.000"
+        effect: write
+        stagger: 1.0
+      - type: zoom
+        target: [s5-math-1-row-1, s5-math-1-row-2]
+        at: "+00:01.000"
+        scale: auto
+        padding: 40
+      - type: pan
+        x: 55
+        y: 45
+        scale: 1.3
+        at: "+00:02.500"
+      - type: highlight
+        target: s5-math-1-row-3
+        at: "+00:03.500"
+        kind: marker
+        color: "#fde047"
+        persist: true
+      - type: clearHighlight
+        target: s5-math-1-row-3
+        at: "+00:06.000"
+      - type: spotlight
+        target: s5-success-1
+        at: "+00:04.500"
+        dim: 0.6
+      - type: clearSpotlight
+        at: "+00:06.500"
+      - type: transform
+        target: s5-success-1
+        at: "+00:04.500"
+        dx: 12
+        dy: -8
+        scale: 1.05
+        rotate: -2
+      - type: resetTransform
+        target: s5-success-1
+        at: "+00:06.500"
+      - type: resetView
+        at: "+00:07.000"
+`;
+  const parsed = readDirection(yaml);
+  assert.equal(parsed.fps, 30);
+  assert.equal(parsed.scenes.length, 2);
+  assert.equal(parsed.scenes[0].initialVisibility, 'hidden');
+  assert.deepEqual(parsed.scenes[0].transition, {kind: 'morph', duration: 0.8});
+  assert.equal(parsed.scenes[0].actions[0].target, 's1-heading-1');
+  assert.equal(parsed.scenes[0].actions[0].frame, 15);
+  assert.equal(parsed.scenes[0].actions[1].target, 's1-heading-2');
+  assert.equal(parsed.scenes[0].actions[1].frame, 30);
+  assert.equal(parsed.scenes[1].actions.filter((a) => a.type === 'reveal').length, 4);
+  assert.equal(parsed.scenes[1].actions.find((a) => a.type === 'zoom').targets.length, 2);
+});
+
+test('direction.mjs rejects invalid schemas, actions, cues, and transitions', {skip: skipReason}, async () => {
+  const {readDirection} = await import('../direction.mjs');
+  assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    actions:\n      - type: unknownAnim\n        target: a\n        at: "+00:01.000"'), /unknown action type/);
+  assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    actions:\n      - type: highlight\n        target: a\n        at: "+00:01.000"\n        kind: rainbow'), /unknown highlight kind/);
+  assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    transition: sheet'), /following scene/);
+  assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    cues:\n      late: "+00:03.500"'), /outside slide/);
+});
+
+test('inspectDeck decomposes bhaskara.marp.md and demo.marp.md into semantic IDs', {skip: skipReason}, async () => {
+  const {inspectDeck} = await import('../prepare.mjs');
+  const bhaskara = await inspectDeck({
+    markdownPath: resolve(repoRoot, 'bhaskara.marp.md'),
+    project: repoRoot,
+  });
+  assert.equal(bhaskara.slides.length, 7);
+  const slide2 = bhaskara.slides[1];
+  assert.equal(slide2.id, 'the-formula');
+  assert.ok(slide2.elements.some((e) => e.id === 's2-bg-1' && e.kind === 'bg-image'));
+  assert.ok(slide2.elements.some((e) => e.id === 's2-heading-1' && e.kind === 'heading'));
+  assert.ok(slide2.elements.some((e) => e.id === 's2-formula-1' && e.kind === 'formula'));
+  assert.ok(slide2.elements.some((e) => e.id === 's2-postit-1' && e.kind === 'postit'));
+
+  const slide5 = bhaskara.slides[4];
+  assert.equal(slide5.id, 'example-calculation');
+  const math = slide5.elements.find((e) => e.kind === 'math-resolution');
+  assert.ok(math);
+  assert.equal(math.children.length, 3);
+  assert.deepEqual(math.children, ['s5-math-1-row-1', 's5-math-1-row-2', 's5-math-1-row-3']);
+  assert.ok(slide5.elements.some((e) => e.kind === 'success'));
+
+  const demo = await inspectDeck({
+    markdownPath: resolve(repoRoot, 'demo.marp.md'),
+    project: repoRoot,
+  });
+  const allKinds = new Set(demo.slides.flatMap((s) => s.elements.map((e) => e.kind)));
+  for (const expected of ['bg-image', 'heading', 'paragraph', 'card', 'card-tag', 'list', 'list-item', 'table', 'table-row', 'caption', 'code', 'postit', 'alert', 'success', 'dark-block']) {
+    assert.ok(allKinds.has(expected), `Expected kind "${expected}" in demo.marp.md`);
+  }
+  const allTexts = demo.slides.flatMap((s) => s.elements.map((e) => e.text));
+  assert.ok(!allTexts.some((t) => t === 'split'), 'split marker must not be registered');
+});
+
+test('prepareDeck validates YAML recipe against decomposed IDs without rendering', {skip: skipReason}, async () => {
+  const {prepareDeck} = await import('../prepare.mjs');
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-job-'));
+  try {
+    const validFile = resolve(tempJob, 'bhaskara.video.yaml');
+    await writeFile(validFile, `
+source: ../../bhaskara.marp.md
+scenes:
+  - slide: the-quadratic-formula
+    duration: "00:03.000"
+    actions:
+      - type: reveal
+        target: [s1-heading-1, s1-heading-2]
+        at: "+00:00.200"
+        stagger: 0.4
+  - slide: example-calculation
+    duration: "00:05.000"
+    actions:
+      - type: reveal
+        target: s5-math-1
+        at: "+00:00.200"
+      - type: reveal
+        target: [s5-math-1-row-1, s5-math-1-row-2, s5-math-1-row-3]
+        at: "+00:00.800"
+        stagger: 0.8
+      - type: zoom
+        target: s5-math-1-row-2
+        at: "+00:01.600"
+        scale: auto
+      - type: highlight
+        target: s5-math-1-row-3
+        at: "+00:02.400"
+        kind: glow
+      - type: spotlight
+        target: s5-success-1
+        at: "+00:03.200"
+      - type: transform
+        target: s5-success-1
+        at: "+00:03.200"
+        dy: -10
+      - type: resetView
+        at: "+00:04.200"
+`);
+    const summary = await prepareDeck({directionPath: validFile, project: repoRoot});
+    assert.equal(summary.scenes, 2);
+    assert.equal(summary.frames, 240);
+
+    const badFile = resolve(tempJob, 'bad.video.yaml');
+    await writeFile(badFile, `
+source: ../../bhaskara.marp.md
+scenes:
+  - slide: the-quadratic-formula
+    duration: "00:02.000"
+    actions:
+      - type: reveal
+        target: s1-nonexistent-99
+        at: "+00:00.200"
+`);
+    await assert.rejects(
+      () => prepareDeck({directionPath: badFile, project: repoRoot}),
+      /Unknown target "s1-nonexistent-99"/,
+    );
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
+});

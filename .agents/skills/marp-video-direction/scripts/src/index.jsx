@@ -27,9 +27,10 @@ const wide = {x: 50, y: 50, scale: 1};
 const cover = {position: 'absolute', inset: 0};
 const assetUrl = staticFile('deck-assets');
 const withAssets = (text) => text.replaceAll('__MARPV_ASSETS__', assetUrl);
+const svgNs = 'http://www.w3.org/2000/svg';
 
 function progress(frame, start, duration, easing = Easing.out(Easing.cubic)) {
-  return interpolate(frame, [start, start + duration], [0, 1], {
+  return interpolate(frame, [start, start + Math.max(1, duration)], [0, 1], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing,
   });
 }
@@ -41,7 +42,15 @@ const styles = `
   .marpit *, .marpit *::before, .marpit *::after { animation: none !important; transition: none !important; }
   :host([data-morph-content]) .marpit > svg > foreignObject > section { background: transparent !important; }
   :host([data-morph-content]) section[data-marpit-advanced-background="background"] { opacity: 0 !important; }
-  [data-video-accent] { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  [data-video-overlay] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 9999;
+  }
   [data-video-paper] {
     position: relative;
     isolation: isolate;
@@ -111,55 +120,79 @@ function typeGlyphs(element) {
   return glyphs;
 }
 
-function applyReveal(element, effect, amount, glyphs, travel) {
-  element.style.visibility = amount === 0 ? 'hidden' : '';
-  if (effect === 'type') {
-    const visible = Math.floor(glyphs.length * amount);
+const revealSeconds = {
+  type: 0.72, write: 0.45, 'from-left': 0.68, 'from-right': 0.68, 'paper-open': 0.58, unroll: 0.52, power: 0.66,
+};
+const lateralEffect = (effect) => effect === 'from-left' || effect === 'from-right';
+
+function revealEasing(effect) {
+  if (['pop', 'type'].includes(effect)) return Easing.linear;
+  if (lateralEffect(effect)) return Easing.bezier(0.26, 0.64, 0.35, 1);
+  return undefined;
+}
+
+function computeRevealState(element, effect, amount, glyphs, travel, explicitVisible) {
+  const state = {
+    visibility: amount === 0 ? 'hidden' : (explicitVisible ? 'visible' : ''),
+    opacity: '',
+    clipPath: '',
+    tx: 0,
+    ty: 0,
+    scale: 1,
+    rotateX: 0,
+    filter: '',
+  };
+
+  if (effect === 'type' && glyphs) {
+    const visibleCount = amount === 0 ? 0 : Math.floor(glyphs.length * amount);
     glyphs.forEach((glyph, index) => {
-      glyph.style.visibility = index < visible ? '' : 'hidden';
+      glyph.style.visibility = index < visibleCount ? 'inherit' : 'hidden';
     });
-    return;
+    return state;
   }
+
+  if (amount === 0) return state;
   const remaining = 1 - amount;
   switch (effect) {
     case 'write':
-      element.style.clipPath = remaining ? `inset(0 ${100 * remaining}% 0 0) fill-box` : '';
+      state.clipPath = remaining ? `inset(0 ${100 * remaining}% 0 0) fill-box` : '';
       break;
     case 'from-left':
     case 'from-right': {
       const direction = effect === 'from-left' ? -1 : 1;
       const lift = Math.sin(Math.PI * amount);
-      element.style.translate = remaining ? `${direction * travel * remaining}px ${-6 * lift}px` : '';
-      if (element.hasAttribute('data-video-paper')) {
-        element.style.filter = lift > 0 && remaining
-          ? `drop-shadow(${-direction * 5 * lift}px ${8 * lift}px 7px rgb(35 40 38 / 0.20))` : '';
+      if (remaining) {
+        state.tx = direction * (travel ?? 40) * remaining;
+        state.ty = -6 * lift;
+      }
+      if (element.hasAttribute('data-video-paper') && lift > 0 && remaining) {
+        state.filter = `drop-shadow(${-direction * 5 * lift}px ${8 * lift}px 7px rgb(35 40 38 / 0.20))`;
       }
       break;
     }
-    case 'paper-open': {
-      element.style.transformOrigin = 'top center';
-      element.style.transform = remaining ? `perspective(900px) rotateX(${-68 * remaining}deg)` : '';
+    case 'paper-open':
+      if (remaining) state.rotateX = -68 * remaining;
       break;
-    }
     case 'unroll':
-      element.style.clipPath = remaining ? `inset(0 0 ${100 * remaining}% 0)` : '';
-      element.style.translate = remaining ? `0 ${-12 * remaining}px` : '';
+      state.clipPath = remaining ? `inset(0 0 ${100 * remaining}% 0)` : '';
+      if (remaining) state.ty = -12 * remaining;
       break;
     case 'power':
-      element.style.clipPath = remaining ? `inset(0 0 ${100 * remaining}% 0)` : '';
-      element.style.filter = remaining ? `brightness(${1 - 0.65 * remaining})` : '';
+      state.clipPath = remaining ? `inset(0 0 ${100 * remaining}% 0)` : '';
+      if (remaining) state.filter = `brightness(${1 - 0.65 * remaining})`;
       break;
     case 'rise':
-      element.style.translate = `0 ${38 * remaining}px`;
-      element.style.opacity = String(amount);
+      state.ty = 38 * remaining;
+      state.opacity = String(amount);
       break;
     case 'pop':
-      element.style.scale = String(interpolate(amount, [0, 0.76, 1], [0.77, 1.06, 1]));
-      element.style.opacity = String(amount);
+      state.scale = interpolate(amount, [0, 0.76, 1], [0.77, 1.06, 1]);
+      state.opacity = String(amount);
       break;
     default:
-      element.style.opacity = String(amount);
+      state.opacity = String(amount);
   }
+  return state;
 }
 
 function measure(element, viewport) {
@@ -175,22 +208,53 @@ function measure(element, viewport) {
   };
 }
 
-function drawAccent(path, box, kind, elapsed, fps) {
-  const {x, y, w, h} = box;
-  const trace = progress(elapsed, 0, Math.round(fps * 0.45));
-  const fade = progress(elapsed, Math.round(fps * 1.35), Math.round(fps * 0.32));
-  const d = kind === 'outline'
-    ? `M ${x - 7} ${y - 7} H ${x + w + 7} V ${y + h + 7} H ${x - 7} Z`
-    : `M ${x} ${y + h + 7} Q ${x + w / 2} ${y + h + 2} ${x + w} ${y + h + 7}`;
-  path.setAttribute('d', d);
-  path.style.strokeDashoffset = String(1 - trace);
-  path.style.opacity = String(1 - fade);
+function unionBoxes(elements, viewport) {
+  const boxes = elements.map((el) => measure(el, viewport));
+  const minX = Math.min(...boxes.map((b) => b.x));
+  const minY = Math.min(...boxes.map((b) => b.y));
+  const maxX = Math.max(...boxes.map((b) => b.x + b.w));
+  const maxY = Math.max(...boxes.map((b) => b.y + b.h));
+  return {x: minX, y: minY, w: maxX - minX, h: maxY - minY};
 }
 
-const revealSeconds = {
-  type: 0.72, write: 0.45, 'from-left': 0.68, 'from-right': 0.68, 'paper-open': 0.58, unroll: 0.52, power: 0.66,
-};
-const lateralEffect = (effect) => effect === 'from-left' || effect === 'from-right';
+function highlightEnvelope(action, clearFrame, clearDuration, frame, fps) {
+  if (frame < action.frame) return null;
+  const elapsed = frame - action.frame;
+  const traceFrames = Math.max(1, Math.round(fps * 0.4));
+  const fadeFrames = Math.max(1, Math.round(fps * (clearFrame !== null ? clearDuration : 0.32)));
+  const fadeStart = clearFrame !== null
+    ? clearFrame - action.frame
+    : (action.persist ? Infinity : Math.max(traceFrames, Math.round(fps * action.duration) - fadeFrames));
+
+  const trace = progress(elapsed, 0, traceFrames);
+  const fade = Number.isFinite(fadeStart) ? progress(elapsed, fadeStart, fadeFrames) : 0;
+  const opacity = 1 - fade;
+  if (opacity <= 0) return null;
+  return {elapsed, trace, opacity};
+}
+
+function drawOverlayHighlight(node, box, action, envelope) {
+  if (!envelope) {
+    node.style.opacity = '0';
+    return;
+  }
+  const {x, y, w, h} = box;
+  const {trace, opacity} = envelope;
+  if (action.kind === 'marker') {
+    node.setAttribute('x', String(x - 4));
+    node.setAttribute('y', String(y - 2));
+    node.setAttribute('width', String(Math.max(0, (w + 8) * trace)));
+    node.setAttribute('height', String(Math.max(0, h + 4)));
+    node.style.opacity = String(opacity);
+    return;
+  }
+  const d = action.kind === 'outline'
+    ? `M ${x - 7} ${y - 7} H ${x + w + 7} V ${y + h + 7} H ${x - 7} Z`
+    : `M ${x} ${y + h + 7} Q ${x + w / 2} ${y + h + 2} ${x + w} ${y + h + 7}`;
+  node.setAttribute('d', d);
+  node.style.strokeDashoffset = String(1 - trace);
+  node.style.opacity = String(opacity);
+}
 
 // math-verified: at 30 fps the lateral entrance and paper opening use 20 and 17 frames.
 function Slide({scene, frame, morphContent, offset = 0}) {
@@ -203,30 +267,95 @@ function Slide({scene, frame, morphContent, offset = 0}) {
   useLayoutEffect(() => {
     const root = host.current.shadowRoot ?? host.current.attachShadow({mode: 'open'});
     root.innerHTML = `<style>${withAssets(deck.stylesheet)}${styles}</style>${withAssets(scene.markup)}`;
-    // Shrinks wide code and fits `<!--fit-->` headings. It replaces <pre>, so it runs before targets are collected.
+
+    // Record IDs attached to elements marpBrowser may replace or wrap (e.g. <pre>, <!--fit--> headings).
+    const trackedNodes = [...root.querySelectorAll('[data-el-id]')].map((el) => ({
+      parent: el.parentElement,
+      index: el.parentElement ? [...el.parentElement.children].indexOf(el) : -1,
+      id: el.dataset.elId,
+      kind: el.dataset.elKind,
+    }));
+
     const marp = marpBrowser(root);
+
+    for (const item of trackedNodes) {
+      if (!root.querySelector(`[data-el-id="${CSS.escape(item.id)}"]`) && item.parent && item.index >= 0) {
+        const replacement = item.parent.children[item.index];
+        if (replacement) {
+          replacement.dataset.elId = item.id;
+          if (item.kind) replacement.dataset.elKind = item.kind;
+        }
+      }
+    }
+
     const viewport = root.querySelector('.marpit');
-    const targets = new Map([...root.querySelectorAll('[data-video-target]')].map((el) => [el.dataset.videoTarget, el]));
-    const namespace = 'http://www.w3.org/2000/svg';
-    const overlay = document.createElementNS(namespace, 'svg');
-    overlay.setAttribute('data-video-accent', '');
-    const accents = new Map();
-    for (const action of scene.actions.filter(({tag}) => tag === 'Accent')) {
-      const path = document.createElementNS(namespace, 'path');
-      path.setAttribute('pathLength', '1');
-      path.setAttribute('fill', 'none');
-      path.setAttribute('stroke', action.kind === 'outline' ? '#0784ba' : '#d69500');
-      path.setAttribute('stroke-width', action.kind === 'outline' ? '3' : '5');
-      path.setAttribute('stroke-linecap', 'round');
-      path.setAttribute('stroke-linejoin', 'round');
-      path.style.strokeDasharray = '1';
-      overlay.append(path);
-      accents.set(action, path);
+    const targets = new Map([...root.querySelectorAll('[data-el-id]')].map((el) => [el.dataset.elId, el]));
+
+    const overlay = document.createElementNS(svgNs, 'svg');
+    overlay.setAttribute('data-video-overlay', '');
+
+    const defs = document.createElementNS(svgNs, 'defs');
+    const maskId = `spotlight-mask-${scene.start}`;
+    const mask = document.createElementNS(svgNs, 'mask');
+    mask.setAttribute('id', maskId);
+    const maskBg = document.createElementNS(svgNs, 'rect');
+    maskBg.setAttribute('x', '0');
+    maskBg.setAttribute('y', '0');
+    maskBg.setAttribute('width', '100%');
+    maskBg.setAttribute('height', '100%');
+    maskBg.setAttribute('fill', 'white');
+    mask.append(maskBg);
+    defs.append(mask);
+    overlay.append(defs);
+
+    const spotlightRect = document.createElementNS(svgNs, 'rect');
+    spotlightRect.setAttribute('x', '0');
+    spotlightRect.setAttribute('y', '0');
+    spotlightRect.setAttribute('width', '100%');
+    spotlightRect.setAttribute('height', '100%');
+    spotlightRect.setAttribute('fill', 'rgb(18 22 26)');
+    spotlightRect.setAttribute('mask', `url(#${maskId})`);
+    spotlightRect.style.opacity = '0';
+    overlay.append(spotlightRect);
+
+    const highlights = new Map();
+    for (const action of scene.actions.filter(({type}) => type === 'highlight')) {
+      if (!['underline', 'outline', 'marker'].includes(action.kind)) continue;
+      if (action.kind === 'marker') {
+        const rect = document.createElementNS(svgNs, 'rect');
+        rect.setAttribute('rx', '4');
+        rect.setAttribute('fill', action.color ?? 'rgba(250, 204, 21, 0.45)');
+        rect.style.mixBlendMode = 'multiply';
+        rect.style.opacity = '0';
+        overlay.append(rect);
+        highlights.set(action, rect);
+      } else {
+        const path = document.createElementNS(svgNs, 'path');
+        path.setAttribute('pathLength', '1');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', action.color ?? (action.kind === 'outline' ? '#0784ba' : '#d69500'));
+        path.setAttribute('stroke-width', action.kind === 'outline' ? '3' : '5');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.style.strokeDasharray = '1';
+        path.style.opacity = '0';
+        overlay.append(path);
+        highlights.set(action, path);
+      }
     }
     viewport.append(overlay);
-    const glyphs = new Map(scene.actions.filter(({effect}) => effect === 'type')
-      .map(({target}) => [target, typeGlyphs(targets.get(target))]));
-    layer.current = {viewport, targets, accents, glyphs, travel: new Map()};
+
+    const glyphs = new Map();
+    for (const action of scene.actions) {
+      if ((action.type === 'reveal' || action.type === 'hide') && action.effect === 'type' && !glyphs.has(action.target)) {
+        const targetEl = targets.get(action.target);
+        if (targetEl) glyphs.set(action.target, typeGlyphs(targetEl));
+      }
+    }
+
+    layer.current = {
+      viewport, targets, highlights, mask, maskBg, spotlightRect, glyphs, travel: new Map(),
+    };
 
     const handle = delayRender(`Loading slide "${scene.slide}"`);
     let active = true;
@@ -252,59 +381,211 @@ function Slide({scene, frame, morphContent, offset = 0}) {
   }, [scene, delayRender, continueRender, cancelRender]);
 
   function applyMotion(refresh = false) {
-    const {viewport, targets, accents, glyphs, travel} = layer.current;
+    const {viewport, targets, highlights, mask, maskBg, spotlightRect, glyphs, travel} = layer.current;
+    const elementMeta = new Map((scene.elements ?? []).map((entry) => [entry.id, entry]));
+    const revealedIds = new Set(scene.actions.filter((a) => a.type === 'reveal').map((a) => a.target));
+
+    const clearHighlights = scene.actions.filter((a) => a.type === 'clearHighlight');
+    const highlightEnvelopes = new Map();
     for (const action of scene.actions) {
-      if (action.tag === 'Reveal') {
-        const element = targets.get(action.target);
-        if (lateralEffect(action.effect) && (refresh || !travel.has(action.target))) {
-          element.style.translate = '';
-          if (element.matches('blockquote')) {
-            const section = element.closest('section');
-            const {x, w} = measure(element, section);
-            // math-verified: a box at x=40 with width=200 in a 900px section travels 252px from the left or 872px from the right, including the 12px shadow margin.
-            const distance = action.effect === 'from-left' ? x + w : section.clientWidth - x;
-            travel.set(action.target, Math.max(0, distance) + 12);
+      if (action.type !== 'highlight') continue;
+      const clearAction = clearHighlights.find(
+        (c) => c.frame >= action.frame && (c.target === null || c.target === action.target),
+      );
+      highlightEnvelopes.set(
+        action,
+        highlightEnvelope(action, clearAction?.frame ?? null, clearAction?.duration ?? 0.3, frame, fps),
+      );
+    }
+
+    // 1. Visibility (reveal/hide), transforms, and element-level highlights (pulse/glow)
+    for (const [id, element] of targets) {
+      const meta = elementMeta.get(id) ?? {id, kind: 'custom', parent: null};
+      const initiallyVisible = scene.initialVisibility === 'visible' || meta.kind === 'bg-image';
+      const visActions = scene.actions.filter((a) => (a.type === 'reveal' || a.type === 'hide') && a.target === id);
+
+      let visAmount = initiallyVisible ? 1 : 0;
+      let visEffect = 'fade';
+      let explicitVisible = initiallyVisible;
+
+      if (!initiallyVisible && meta.parent && !visActions.length && revealedIds.has(meta.parent)) {
+        // Child with no own reveal/hide inherits directly from its revealed parent.
+        visAmount = 1;
+        explicitVisible = false;
+      } else {
+        for (const action of visActions) {
+          if (frame < action.frame) break;
+          if (action.type === 'reveal') {
+            visEffect = action.effect;
+            if (lateralEffect(visEffect) && (refresh || !travel.has(id))) {
+              element.style.translate = '';
+              if (element.matches('blockquote')) {
+                const section = element.closest('section');
+                const {x, w} = measure(element, section);
+                const distance = visEffect === 'from-left' ? x + w : section.clientWidth - x;
+                travel.set(id, Math.max(0, distance) + 12);
+              } else {
+                travel.set(id, Math.max(28, element.offsetWidth));
+              }
+            }
+            const duration = Math.max(1, Math.round(fps * (action.duration ?? revealSeconds[visEffect] ?? 0.6)));
+            visAmount = progress(frame, action.frame, duration, revealEasing(visEffect));
+            explicitVisible = visAmount > 0;
           } else {
-            travel.set(action.target, Math.max(28, element.offsetWidth));
+            visEffect = action.effect;
+            const duration = Math.max(1, Math.round(fps * (action.duration ?? 0.45)));
+            visAmount = 1 - progress(frame, action.frame, duration, revealEasing(visEffect));
+            explicitVisible = visAmount > 0;
           }
         }
-        const duration = Math.max(1, Math.round(fps * (revealSeconds[action.effect] ?? 0.6)));
-        const linear = ['pop', 'type'].includes(action.effect);
-        const easing = linear ? Easing.linear :
-          lateralEffect(action.effect) ? Easing.bezier(0.26, 0.64, 0.35, 1) : undefined;
-        const amount = progress(frame, action.frame, duration, easing);
-        applyReveal(element, action.effect, amount, glyphs.get(action.target), travel.get(action.target));
       }
-    }
 
-    // Use actual element boxes so marks stay with the original Marp layout when scrubbing.
-    for (const [action, path] of accents) {
-      if (frame < action.frame) {
-        path.style.opacity = '0';
+      const revealState = computeRevealState(
+        element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible,
+      );
+
+      // Accumulate transform / resetTransform
+      const pose = scene.actions.reduce((acc, action) => {
+        if (frame < action.frame || !['transform', 'resetTransform'].includes(action.type) || action.target !== id) {
+          return acc;
+        }
+        const goal = action.type === 'transform'
+          ? {dx: action.dx, dy: action.dy, scale: action.scale, rotate: action.rotate}
+          : {dx: 0, dy: 0, scale: 1, rotate: 0};
+        const t = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
+        return {
+          dx: interpolate(t, [0, 1], [acc.dx, goal.dx]),
+          dy: interpolate(t, [0, 1], [acc.dy, goal.dy]),
+          scale: interpolate(t, [0, 1], [acc.scale, goal.scale]),
+          rotate: interpolate(t, [0, 1], [acc.rotate, goal.rotate]),
+        };
+      }, {dx: 0, dy: 0, scale: 1, rotate: 0});
+
+      // Accumulate pulse / glow highlights on this element
+      let pulseScale = 1;
+      let glowFilter = '';
+      for (const action of scene.actions) {
+        if (action.type !== 'highlight' || action.target !== id) continue;
+        if (!['pulse', 'glow'].includes(action.kind)) continue;
+        const env = highlightEnvelopes.get(action);
+        if (!env) continue;
+        if (action.kind === 'pulse') {
+          const wave = Math.sin((env.elapsed / fps) * Math.PI * 3.5);
+          pulseScale *= 1 + 0.06 * Math.abs(wave) * env.opacity;
+          const color = action.color ?? 'rgba(214, 149, 0, 0.55)';
+          glowFilter = `drop-shadow(0 0 ${10 * env.opacity}px ${color})`;
+        } else {
+          const color = action.color ?? '#f59e0b';
+          glowFilter = `drop-shadow(0 0 ${14 * env.opacity}px ${color})`;
+        }
+      }
+
+      const totalTx = revealState.tx + pose.dx;
+      const totalTy = revealState.ty + pose.dy;
+      const totalScale = revealState.scale * pose.scale * pulseScale;
+
+      element.style.visibility = revealState.visibility;
+      element.style.opacity = revealState.opacity;
+      element.style.clipPath = revealState.clipPath;
+      element.style.translate = (totalTx || totalTy) ? `${totalTx}px ${totalTy}px` : '';
+      element.style.scale = totalScale !== 1 ? String(totalScale) : '';
+
+      const transformParts = [];
+      if (revealState.rotateX) {
+        element.style.transformOrigin = 'top center';
+        transformParts.push(`perspective(900px) rotateX(${revealState.rotateX}deg)`);
       } else {
-        drawAccent(path, measure(targets.get(action.target), viewport), action.kind, frame - action.frame, fps);
+        element.style.transformOrigin = '';
       }
+      if (pose.rotate) transformParts.push(`rotate(${pose.rotate}deg)`);
+      element.style.transform = transformParts.join(' ');
+
+      element.style.filter = [revealState.filter, glowFilter].filter(Boolean).join(' ');
     }
 
-    // Camera directions from earlier scripts still work on the live slide.
-    const camera = scene.actions.reduce((pose, action) => {
-      if (frame < action.frame || !['Focus', 'ResetView'].includes(action.tag)) return pose;
-      let end = wide;
-      if (action.tag === 'Focus') {
-        const {x, y, w, h} = measure(targets.get(action.target), viewport);
-        end = {x: 100 * (x + w / 2) / viewport.clientWidth,
-               y: 100 * (y + h / 2) / viewport.clientHeight, scale: 1.45};
+    // 2. Overlay SVG highlights (underline, outline, marker)
+    for (const [action, node] of highlights) {
+      const targetEl = targets.get(action.target);
+      if (!targetEl) continue;
+      drawOverlayHighlight(node, measure(targetEl, viewport), action, highlightEnvelopes.get(action));
+    }
+
+    // 3. Spotlight dim mask
+    const spotState = scene.actions.reduce((acc, action) => {
+      if (frame < action.frame || !['spotlight', 'clearSpotlight'].includes(action.type)) return acc;
+      const t = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
+      if (action.type === 'spotlight') {
+        return {
+          dim: interpolate(t, [0, 1], [acc.dim, action.dim]),
+          targets: action.targets,
+          padding: action.padding,
+          radius: action.radius,
+        };
       }
-      const amount = progress(frame, action.frame, Math.round(fps * 0.6), Easing.inOut(Easing.cubic));
+      return {
+        dim: interpolate(t, [0, 1], [acc.dim, 0]),
+        targets: acc.targets,
+        padding: acc.padding,
+        radius: acc.radius,
+      };
+    }, {dim: 0, targets: [], padding: 14, radius: 12});
+
+    spotlightRect.style.opacity = String(spotState.dim);
+    while (mask.children.length > 1) mask.lastChild.remove();
+    if (spotState.dim > 0) {
+      for (const targetId of spotState.targets) {
+        const el = targets.get(targetId);
+        if (!el) continue;
+        const {x, y, w, h} = measure(el, viewport);
+        const cutout = document.createElementNS(svgNs, 'rect');
+        cutout.setAttribute('x', String(x - spotState.padding));
+        cutout.setAttribute('y', String(y - spotState.padding));
+        cutout.setAttribute('width', String(Math.max(0, w + 2 * spotState.padding)));
+        cutout.setAttribute('height', String(Math.max(0, h + 2 * spotState.padding)));
+        cutout.setAttribute('rx', String(spotState.radius));
+        cutout.setAttribute('ry', String(spotState.radius));
+        cutout.setAttribute('fill', 'black');
+        mask.append(cutout);
+      }
+    } else {
+      void maskBg;
+    }
+
+    // 4. Camera (zoom / pan / resetView)
+    const camera = scene.actions.reduce((pose, action) => {
+      if (frame < action.frame || !['zoom', 'pan', 'resetView'].includes(action.type)) return pose;
+      let end = wide;
+      if (action.type === 'zoom') {
+        const els = action.targets.map((id) => targets.get(id)).filter(Boolean);
+        if (els.length) {
+          const {x, y, w, h} = unionBoxes(els, viewport);
+          let targetScale = action.scale;
+          if (targetScale === 'auto') {
+            const availW = Math.max(1, viewport.clientWidth - 2 * action.padding);
+            const availH = Math.max(1, viewport.clientHeight - 2 * action.padding);
+            targetScale = Math.min(2.5, Math.max(1.1, Math.min(availW / Math.max(1, w), availH / Math.max(1, h))));
+          }
+          end = {
+            x: 100 * (x + w / 2) / viewport.clientWidth,
+            y: 100 * (y + h / 2) / viewport.clientHeight,
+            scale: targetScale,
+          };
+        }
+      } else if (action.type === 'pan') {
+        end = {x: action.x, y: action.y, scale: action.scale ?? pose.scale};
+      }
+      const amount = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
       return {
         x: interpolate(amount, [0, 1], [pose.x, end.x]),
         y: interpolate(amount, [0, 1], [pose.y, end.y]),
         scale: interpolate(amount, [0, 1], [pose.scale, end.scale]),
       };
     }, wide);
+
     viewport.style.transformOrigin = `${camera.x}% ${camera.y}%`;
     viewport.style.transform = `scale(${camera.scale})`;
   }
+
   useLayoutEffect(() => {
     updateMotion.current = applyMotion;
     applyMotion();
@@ -339,13 +620,16 @@ function MovingPanel({from, to, left, right, amount}) {
 function Scene({scene, previous}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const wipe = previous?.transition === 'wipe';
-  const morph = previous?.transition === 'morph';
-  const sheet = previous?.transition === 'sheet';
+  const transition = previous?.transition;
+  const kind = typeof transition === 'string' ? transition : transition?.kind;
+  const wipe = kind === 'wipe';
+  const morph = kind === 'morph';
+  const sheet = kind === 'sheet';
   // math-verified: at 30 fps morph, sheet, wipe and dissolve use 28, 21, 18 and 12 frames.
-  const transitionSeconds = morph ? 0.94 : sheet ? 0.7 : wipe ? 0.6 : 0.4;
+  const defaultSeconds = morph ? 0.94 : sheet ? 0.7 : wipe ? 0.6 : 0.4;
+  const transitionSeconds = typeof transition === 'object' && transition?.duration ? transition.duration : defaultSeconds;
   const duration = Math.min(scene.end - scene.start, Math.round(fps * transitionSeconds));
-  const transitioning = previous?.transition && frame < duration;
+  const transitioning = Boolean(kind) && frame < duration;
   const amount = transitioning ? progress(frame, 0, Math.max(1, duration - 1),
     sheet ? Easing.bezier(0.5, 0.05, 0.15, 1) : Easing.inOut(Easing.cubic)) : 1;
   const movingPanel = morph && transitioning;
