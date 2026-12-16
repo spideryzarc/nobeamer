@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmod, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {chmod, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -23,9 +23,13 @@ const skipReason = depsAvailable
   : 'npm dependencies (yaml, @marp-team/marp-core, cheerio) are not installed';
 
 test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions', async () => {
-  const {effects, highlightKinds, transitionKinds, chooseTransition} = await import('../nobeamer-motion.mjs');
+  const {effects, highlightKinds, easings, transitionKinds, chooseTransition} = await import('../nobeamer-motion.mjs');
   assert.ok(effects.includes('paper-open'));
-  assert.deepEqual(highlightKinds, ['underline', 'outline', 'marker', 'pulse', 'glow']);
+  assert.ok(effects.includes('drop'));
+  assert.ok(effects.includes('zoom-in'));
+  assert.ok(effects.includes('split-settle'));
+  assert.deepEqual(highlightKinds, ['underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow']);
+  assert.deepEqual(easings, ['smooth', 'snappy', 'spring', 'linear']);
   assert.ok(transitionKinds.includes('morph'));
   assert.deepEqual(
     chooseTransition({slide: 'a', transition: {kind: 'wipe', duration: 0.9}, panel: null}, {slide: 'b', panel: null}),
@@ -88,11 +92,14 @@ scenes:
       - type: reveal
         target: [s1-heading-1, s1-heading-2]
         on: intro
+        effect: drop
+        easing: spring
         stagger: 0.5
       - type: hide
         target: s1-heading-2
         at: "+00:03.500"
-        effect: fade
+        effect: zoom-in
+        easing: snappy
   - slide: example-calculation
     duration: "00:08.000"
     initialVisibility: hidden
@@ -118,9 +125,13 @@ scenes:
       - type: highlight
         target: s5-math-1-row-3
         at: "+00:03.500"
-        kind: marker
+        kind: circle
         color: "#fde047"
         persist: true
+      - type: highlight
+        target: s5-math-1-row-2
+        at: "+00:03.800"
+        kind: bracket
       - type: clearHighlight
         target: s5-math-1-row-3
         at: "+00:06.000"
@@ -128,6 +139,7 @@ scenes:
         target: s5-success-1
         at: "+00:04.500"
         dim: 0.6
+        softness: 4
       - type: clearSpotlight
         at: "+00:06.500"
       - type: transform
@@ -149,17 +161,20 @@ scenes:
   assert.equal(parsed.scenes[0].initialVisibility, 'hidden');
   assert.deepEqual(parsed.scenes[0].transition, {kind: 'morph', duration: 0.8});
   assert.equal(parsed.scenes[0].actions[0].target, 's1-heading-1');
+  assert.equal(parsed.scenes[0].actions[0].easing, 'spring');
   assert.equal(parsed.scenes[0].actions[0].frame, 15);
   assert.equal(parsed.scenes[0].actions[1].target, 's1-heading-2');
   assert.equal(parsed.scenes[0].actions[1].frame, 30);
   assert.equal(parsed.scenes[1].actions.filter((a) => a.type === 'reveal').length, 4);
   assert.equal(parsed.scenes[1].actions.find((a) => a.type === 'zoom').targets.length, 2);
+  assert.equal(parsed.scenes[1].actions.find((a) => a.type === 'spotlight').softness, 4);
 });
 
-test('direction.mjs rejects invalid schemas, actions, cues, and transitions', {skip: skipReason}, async () => {
+test('direction.mjs rejects invalid schemas, actions, cues, easings, and transitions', {skip: skipReason}, async () => {
   const {readDirection} = await import('../direction.mjs');
   assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    actions:\n      - type: unknownAnim\n        target: a\n        at: "+00:01.000"'), /unknown action type/);
   assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    actions:\n      - type: highlight\n        target: a\n        at: "+00:01.000"\n        kind: rainbow'), /unknown highlight kind/);
+  assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    actions:\n      - type: reveal\n        target: a\n        at: "+00:01.000"\n        easing: bounce'), /unknown easing/);
   assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    transition: sheet'), /following scene/);
   assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    cues:\n      late: "+00:03.500"'), /outside slide/);
 });
@@ -171,12 +186,20 @@ test('inspectDeck decomposes bhaskara.marp.md and demo.marp.md into semantic IDs
     project: repoRoot,
   });
   assert.equal(bhaskara.slides.length, 7);
+  const slide1 = bhaskara.slides[0];
+  assert.equal(slide1.elements.find((e) => e.id === 's1-bg-1')?.defaultEffect, 'split-settle');
+  assert.equal(slide1.elements.find((e) => e.id === 's1-heading-2')?.defaultEffect, 'write');
+
   const slide2 = bhaskara.slides[1];
   assert.equal(slide2.id, 'the-formula');
   assert.ok(slide2.elements.some((e) => e.id === 's2-bg-1' && e.kind === 'bg-image'));
   assert.ok(slide2.elements.some((e) => e.id === 's2-heading-1' && e.kind === 'heading'));
   assert.ok(slide2.elements.some((e) => e.id === 's2-formula-1' && e.kind === 'formula'));
   assert.ok(slide2.elements.some((e) => e.id === 's2-postit-1' && e.kind === 'postit'));
+
+  const slide4 = bhaskara.slides[3];
+  const mathItem = slide4.elements.find((e) => e.id === 's4-list-1-item-1');
+  assert.equal(mathItem?.text, '[math]');
 
   const slide5 = bhaskara.slides[4];
   assert.equal(slide5.id, 'example-calculation');
@@ -241,9 +264,13 @@ scenes:
       - type: resetView
         at: "+00:04.200"
 `);
-    const summary = await prepareDeck({directionPath: validFile, project: repoRoot});
+    const buildDir = resolve(tempJob, 'build');
+    await mkdir(resolve(buildDir, 'src'), {recursive: true});
+    const summary = await prepareDeck({directionPath: validFile, project: repoRoot, build: buildDir});
     assert.equal(summary.scenes, 2);
     assert.equal(summary.frames, 240);
+    const prepared = JSON.parse(await readFile(resolve(buildDir, 'src/prepared.json'), 'utf8'));
+    assert.match(prepared.scenes[0].panel?.image ?? '', /^url\("__MARPV_ASSETS__\//);
 
     const badFile = resolve(tempJob, 'bad.video.yaml');
     await writeFile(badFile, `

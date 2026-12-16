@@ -9,7 +9,7 @@ description: Decompose a nobeamer Marp deck into identified elements and author 
 2. **Author the YAML timeline.** Create or edit `scratch/nobeamer-video/<job>/<deck>.video.yaml` in the deck project. Before writing, check that existing directories and file symlinks resolve inside the project. Ensure the project's existing ignore rules cover the recipe and edit `.gitignore` only when needed and when its target is inside the project. Set `source` to the original deck, relative to the recipe (for a deck at the project root, use `../../../deck.marp.md`).
 3. **Reference decomposed IDs freely.** Write contiguous scenes from `00:00.000`, identifying each slide by its Marp heading ID or numeric slide ID. All content elements start **hidden by default** at the start of each scene (`initialVisibility: hidden`, except `bg-image`; set `initialVisibility: visible` on a scene to override). Sequence actions freely across the 5 animation families (`reveal`/`hide`, `zoom`/`pan`/`resetView`, `highlight`/`clearHighlight`, `spotlight`/`clearSpotlight`, `transform`/`resetTransform`). Use `stagger` with `target: [...]` arrays to reveal lists or calculation rows in sequence. Use `customTargets` only as an escape hatch for CSS selectors not covered by the catalog.
 4. **Time scenes and cues.** Write times as `MM:SS.mmm`. Give a silent scene a `duration` and time its events from the scene start with a leading `+`, so changing one scene leaves the others intact. When the user supplies audio, use absolute times, reference it in `narration`, and use `cues` to name verified moments in the track. If only an untimed script is available, or for a silent video, report proposed timings as provisional.
-5. **Check, preview, and export.** Run `check` after each edit and fix any invalid IDs or times it reports. Then run `preview` and inspect the key beats in Remotion Studio. Keep the recipe and all automatically generated files inside the deck project. Use `render` only when the user explicitly requests an export and provides a destination.
+5. **Check, always preview, and only export on request.** Run `check` after each edit and fix any invalid IDs or times it reports. **Always launch Remotion Studio (`preview`)** after `check` passes and present/open the `http://localhost:<port>` URL so the video can be inspected visually. Keep the recipe and all automatically generated files inside the deck project. **NEVER run `render` or generate `.mp4` files during tests or verification** — use `render` only when the user explicitly asks for an MP4 export and provides a destination.
 
 ## Recipe format (`.video.yaml`)
 
@@ -50,12 +50,17 @@ scenes:
         at: +00:06.500
 ```
 
-- **Visibility (`reveal`, `hide`)**: `effect` accepts `auto` (`reveal` only), `fade`, `rise`, `write`, `pop`, `type`, `from-left`, `from-right`, `unroll`, `power`, `paper-open`, plus optional `duration` (seconds) and `stagger` (seconds). Elements can be revealed and hidden multiple times. If a container is revealed and its children have no own `reveal`, they appear with it; if children have their own `reveal`, they wait for their own timestamps.
-- **Camera (`zoom`, `pan`, `resetView`)**: `zoom` takes `target` (`string | string[]`), `scale` (number or `auto`), `padding`, and `duration`; `pan` takes `x` (0–100), `y` (0–100), optional `scale`, and `duration`.
-- **Emphasis (`highlight`, `clearHighlight`)**: `kind` accepts `underline`, `outline`, `marker`, `pulse`, `glow`, with optional `color`, `duration`, `persist` (`true`/`false`), and `stagger`.
-- **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `duration`) around one or more `target` IDs.
-- **Element motion (`transform`, `resetTransform`)**: animates `dx`, `dy`, `scale`, `rotate`, and `duration` on elements cleanly alongside reveals.
+- **Visibility (`reveal`, `hide`)**: `effect` accepts `auto` (`reveal` only), `fade`, `rise`, `drop`, `zoom-in`, `write`, `pop`, `type` (with live cursor caret), `from-left`, `from-right`, `unroll`, `power`, `paper-open`, `split-settle` (for `bg-image` split panels: holds full-screen and closes down to the slide's left/right split percentage), plus optional `duration` (seconds), `easing` (`smooth | snappy | spring | linear`), and `stagger` (seconds). Elements can be revealed and hidden multiple times. If a container is revealed and its children have no own `reveal`, they appear with it; if children have their own `reveal`, they wait for their own timestamps.
+- **Camera (`zoom`, `pan`, `resetView`)**: `zoom` takes `target` (`string | string[]`), `scale` (number or `auto`), `padding`, `duration`, and `easing`; `pan` takes `x` (0–100), `y` (0–100), optional `scale`, `duration`, and `easing`. Both clamp automatically to slide edges so the viewport never exposes blank borders.
+- **Emphasis (`highlight`, `clearHighlight`)**: `kind` accepts `underline`, `outline`, `circle`, `bracket`, `marker`, `pulse`, `glow`, with optional `color`, `duration`, `persist` (`true`/`false`), and `stagger`.
+- **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `softness`, `duration`) around one or more `target` IDs. Consecutive `spotlight` actions morph their cutout smoothly from target to target.
+- **Element motion (`transform`, `resetTransform`)**: animates `dx`, `dy`, `scale`, `rotate`, `duration`, and `easing` on elements cleanly alongside reveals.
 - **Transitions (`transition`)**: optional per outgoing scene (`sheet`, `morph`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`). Without one, the renderer picks `morph` when a side photo moves between slides and `sheet` otherwise.
+
+## Choreography & Pacing
+
+- **Rhythm**: follow an **establish → focus → emphasize → release** cycle per beat. Reveal the heading and context first, bring in supporting cards or calculation rows with `stagger` (`0.4s`–`1.2s`), zoom or spotlight the active concept, emphasize with `highlight` (`marker`/`circle`/`bracket`), and `resetView` / `clearSpotlight` before the outgoing transition.
+- **Recommended pairings**: use `split-settle` on cover/split `bg-image` panels (`s1-bg-1`) so the hero image opens full-screen before closing into its side split as the heading enters (`type`), `write` on handwritten Caveat subtitles (`section.lead h2` — reveals letter-by-letter with a soft ink feather across wrapped lines, without a caret) and formulas/calculation rows (smooth left-to-right vector sweep), `paper-open` or `from-left`/`from-right` with `snappy` or `spring` easing on cards/post-its, `unroll` + `rise` stagger on lists/tables, `power` on code blocks, `drop` with `spring` for punchy conclusions, and `zoom-in` for focal callouts.
 
 ## Commands
 
@@ -70,12 +75,14 @@ cp "$skill_dir/scripts/package.json" scratch/nobeamer-video/dependencies/
 npm install --omit=dev --prefix scratch/nobeamer-video/dependencies
 ```
 
-Add `--omit=optional` if only `inspect` and `check` are needed without Remotion. Keep Chrome/Chromium browser installation for `render` in the user's hands if no browser executable is found.
+Add `--omit=optional` only when running automated unit tests without Remotion Studio. For interactive direction work, install the full dependencies (without `--omit=optional`) so `preview` is always available. Keep Chrome/Chromium browser installation for `render` in the user's hands if no browser executable is found.
 
 ```sh
 skill_dir="/absolute/path/to/marp-video-direction"
 node "$skill_dir/scripts/video.mjs" inspect deck.marp.md --out scratch/nobeamer-video/job/elements.yaml
 node "$skill_dir/scripts/video.mjs" check scratch/nobeamer-video/job/deck.video.yaml
+# Always open Remotion Studio for visual inspection:
 node "$skill_dir/scripts/video.mjs" preview scratch/nobeamer-video/job/deck.video.yaml
+# Only run render when the user explicitly requests an MP4 export:
 node "$skill_dir/scripts/video.mjs" render scratch/nobeamer-video/job/deck.video.yaml --output /chosen/path/video.mp4
 ```

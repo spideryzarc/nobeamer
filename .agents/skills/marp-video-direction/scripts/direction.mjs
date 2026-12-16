@@ -1,5 +1,5 @@
 import {loadPackage} from './dependencies.mjs';
-import {effects, highlightKinds, transitionKinds} from './nobeamer-motion.mjs';
+import {easings, effects, highlightKinds, transitionKinds} from './nobeamer-motion.mjs';
 
 export const fps = 30;
 export const defaultFps = 30;
@@ -15,17 +15,17 @@ const allowedSceneKeys = new Set([
 ]);
 
 const actionSchemas = {
-  reveal: ['type', 'target', 'at', 'on', 'effect', 'duration', 'stagger'],
-  hide: ['type', 'target', 'at', 'on', 'effect', 'duration', 'stagger'],
-  zoom: ['type', 'target', 'at', 'on', 'scale', 'padding', 'duration'],
-  pan: ['type', 'x', 'y', 'scale', 'at', 'on', 'duration'],
-  resetView: ['type', 'at', 'on', 'duration'],
+  reveal: ['type', 'target', 'at', 'on', 'effect', 'duration', 'easing', 'stagger'],
+  hide: ['type', 'target', 'at', 'on', 'effect', 'duration', 'easing', 'stagger'],
+  zoom: ['type', 'target', 'at', 'on', 'scale', 'padding', 'duration', 'easing'],
+  pan: ['type', 'x', 'y', 'scale', 'at', 'on', 'duration', 'easing'],
+  resetView: ['type', 'at', 'on', 'duration', 'easing'],
   highlight: ['type', 'target', 'at', 'on', 'kind', 'color', 'duration', 'persist', 'stagger'],
   clearHighlight: ['type', 'target', 'at', 'on', 'duration', 'stagger'],
-  spotlight: ['type', 'target', 'at', 'on', 'dim', 'padding', 'radius', 'duration'],
+  spotlight: ['type', 'target', 'at', 'on', 'dim', 'padding', 'radius', 'softness', 'duration'],
   clearSpotlight: ['type', 'at', 'on', 'duration'],
-  transform: ['type', 'target', 'at', 'on', 'dx', 'dy', 'scale', 'rotate', 'duration', 'stagger'],
-  resetTransform: ['type', 'target', 'at', 'on', 'duration', 'stagger'],
+  transform: ['type', 'target', 'at', 'on', 'dx', 'dy', 'scale', 'rotate', 'duration', 'easing', 'stagger'],
+  resetTransform: ['type', 'target', 'at', 'on', 'duration', 'easing', 'stagger'],
 };
 
 function checkAllowedKeys(obj, allowed, context) {
@@ -148,10 +148,14 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
   if (action.duration !== undefined) {
     assertFiniteNumber(action.duration, 'duration', context, {exclusiveMin: 0});
   }
+  if (action.easing !== undefined && !easings.includes(action.easing)) {
+    throw new Error(`${context}: unknown easing "${action.easing}". Expected one of ${easings.join(', ')}`);
+  }
   if (action.stagger !== undefined) {
     assertFiniteNumber(action.stagger, 'stagger', context, {min: 0});
   }
   const staggerMs = (action.stagger ?? 0) * 1000;
+  const easingField = action.easing !== undefined ? {easing: action.easing} : {};
 
   const expandPerTarget = (targets, makePayload) => targets.map((target, itemIdx) => {
     const itemMs = baseMs + itemIdx * staggerMs;
@@ -172,6 +176,7 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
       return expandPerTarget(targets, () => ({
         effect,
         ...(action.duration !== undefined ? {duration: action.duration} : {}),
+        ...easingField,
       }));
     }
     case 'hide': {
@@ -183,6 +188,7 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
       return expandPerTarget(targets, () => ({
         effect,
         ...(action.duration !== undefined ? {duration: action.duration} : {}),
+        ...easingField,
       }));
     }
     case 'zoom': {
@@ -196,6 +202,7 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
       return [{
         type, frame: baseFrame - start, order: idx, subOrder: 0,
         targets, scale, padding, duration: action.duration ?? 0.6,
+        ...easingField,
       }];
     }
     case 'pan': {
@@ -209,12 +216,14 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
         x: action.x, y: action.y,
         ...(action.scale !== undefined ? {scale: action.scale} : {}),
         duration: action.duration ?? 0.6,
+        ...easingField,
       }];
     }
     case 'resetView': {
       return [{
         type, frame: baseFrame - start, order: idx, subOrder: 0,
         duration: action.duration ?? 0.6,
+        ...easingField,
       }];
     }
     case 'highlight': {
@@ -254,9 +263,11 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
       assertFiniteNumber(padding, 'padding', context, {min: 0});
       const radius = action.radius ?? 12;
       assertFiniteNumber(radius, 'radius', context, {min: 0});
+      const softness = action.softness ?? 3;
+      assertFiniteNumber(softness, 'softness', context, {min: 0});
       return [{
         type, frame: baseFrame - start, order: idx, subOrder: 0,
-        targets, dim, padding, radius, duration: action.duration ?? 0.45,
+        targets, dim, padding, radius, softness, duration: action.duration ?? 0.45,
       }];
     }
     case 'clearSpotlight': {
@@ -276,12 +287,12 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
       assertFiniteNumber(scale, 'scale', context, {exclusiveMin: 0});
       assertFiniteNumber(rotate, 'rotate', context);
       return expandPerTarget(targets, () => ({
-        dx, dy, scale, rotate, duration: action.duration ?? 0.5,
+        dx, dy, scale, rotate, duration: action.duration ?? 0.5, ...easingField,
       }));
     }
     case 'resetTransform': {
       const targets = normalizeTargetList(action.target, context);
-      return expandPerTarget(targets, () => ({duration: action.duration ?? 0.5}));
+      return expandPerTarget(targets, () => ({duration: action.duration ?? 0.5, ...easingField}));
     }
   }
 }

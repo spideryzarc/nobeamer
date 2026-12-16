@@ -7,6 +7,7 @@ import {
   Marker,
   registerRoot,
   Sequence,
+  spring,
   staticFile,
   useCurrentFrame,
   useDelayRender,
@@ -23,16 +24,43 @@ import '@fontsource/cousine/700.css';
 import {browser as marpBrowser} from '@marp-team/marp-core/browser';
 import deck from './prepared.json';
 
-const wide = {x: 50, y: 50, scale: 1};
+const widePose = {tx: 0, ty: 0, scale: 1};
 const cover = {position: 'absolute', inset: 0};
 const assetUrl = staticFile('deck-assets');
 const withAssets = (text) => text.replaceAll('__MARPV_ASSETS__', assetUrl);
 const svgNs = 'http://www.w3.org/2000/svg';
+const themeFonts = [
+  '400 16px "Josefin Sans"',
+  '500 16px "Josefin Sans"',
+  '600 16px "Josefin Sans"',
+  '700 16px "Josefin Sans"',
+  '400 16px "Caveat"',
+  '700 16px "Caveat"',
+  '400 16px "Cousine"',
+  '700 16px "Cousine"',
+];
 
 function progress(frame, start, duration, easing = Easing.out(Easing.cubic)) {
   return interpolate(frame, [start, start + Math.max(1, duration)], [0, 1], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing,
   });
+}
+
+function motionProgress(frame, start, durationFrames, fps, easing = 'smooth') {
+  const span = Math.max(1, durationFrames);
+  if (frame <= start) return 0;
+  if (frame >= start + span) return 1;
+  if (easing === 'spring') {
+    return spring({
+      frame: frame - start,
+      fps,
+      durationInFrames: span,
+      config: {damping: 14, stiffness: 150, mass: 0.85},
+    });
+  }
+  if (easing === 'snappy') return progress(frame, start, span, Easing.bezier(0.22, 1, 0.36, 1));
+  if (easing === 'linear') return progress(frame, start, span, Easing.linear);
+  return progress(frame, start, span, Easing.inOut(Easing.cubic));
 }
 
 const styles = `
@@ -51,21 +79,14 @@ const styles = `
     overflow: visible;
     z-index: 9999;
   }
-  [data-video-paper] {
-    position: relative;
-    isolation: isolate;
-    box-shadow: var(--shadow-external), 2px 5px 10px rgb(35 40 38 / 0.15);
-  }
-  [data-video-paper]::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: -1;
-    mix-blend-mode: multiply;
-    opacity: 0.20;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.63' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") repeat;
+  [data-video-caret] {
+    display: none;
+    width: 0.08em;
+    height: 0.88em;
+    vertical-align: -0.08em;
+    margin-left: 0.05em;
+    background: var(--tertiary, #0784ba);
+    border-radius: 2px;
   }
 `;
 
@@ -117,21 +138,35 @@ function typeGlyphs(element) {
     }
     node.replaceWith(fragment);
   }
-  return glyphs;
+  const caret = document.createElement('span');
+  caret.dataset.videoCaret = '';
+  element.append(caret);
+  return {glyphs, caret};
 }
 
 const revealSeconds = {
-  type: 0.72, write: 0.45, 'from-left': 0.68, 'from-right': 0.68, 'paper-open': 0.58, unroll: 0.52, power: 0.66,
+  type: 0.72,
+  write: 0.45,
+  'from-left': 0.68,
+  'from-right': 0.68,
+  'paper-open': 0.58,
+  unroll: 0.52,
+  power: 0.66,
+  drop: 0.58,
+  'zoom-in': 0.52,
+  'split-settle': 0.9,
 };
 const lateralEffect = (effect) => effect === 'from-left' || effect === 'from-right';
+const isVectorWrite = (element) => element instanceof SVGElement || element.matches('mjx-container, mjx-container *');
 
-function revealEasing(effect) {
-  if (['pop', 'type'].includes(effect)) return Easing.linear;
-  if (lateralEffect(effect)) return Easing.bezier(0.26, 0.64, 0.35, 1);
-  return undefined;
+function defaultRevealEasing(effect) {
+  if (['pop', 'type', 'write'].includes(effect)) return 'linear';
+  if (lateralEffect(effect) || effect === 'split-settle') return 'snappy';
+  if (effect === 'drop') return 'spring';
+  return 'smooth';
 }
 
-function computeRevealState(element, effect, amount, glyphs, travel, explicitVisible) {
+function computeRevealState(element, effect, amount, typeInfo, travel, explicitVisible, easingUsed) {
   const state = {
     visibility: amount === 0 ? 'hidden' : (explicitVisible ? 'visible' : ''),
     opacity: '',
@@ -140,57 +175,109 @@ function computeRevealState(element, effect, amount, glyphs, travel, explicitVis
     ty: 0,
     scale: 1,
     rotateX: 0,
+    rotateZ: 0,
     filter: '',
   };
 
-  if (effect === 'type' && glyphs) {
-    const visibleCount = amount === 0 ? 0 : Math.floor(glyphs.length * amount);
+  if (effect === 'type' && typeInfo) {
+    const {glyphs, caret} = typeInfo;
+    const clamped = Math.min(1, Math.max(0, amount));
+    const visibleCount = clamped === 0 ? 0 : Math.floor(glyphs.length * clamped);
     glyphs.forEach((glyph, index) => {
       glyph.style.visibility = index < visibleCount ? 'inherit' : 'hidden';
+      glyph.style.opacity = '';
+    });
+    if (clamped > 0 && clamped < 0.999 && visibleCount > 0) {
+      glyphs[visibleCount - 1].after(caret);
+      caret.style.display = 'inline-block';
+    } else {
+      caret.style.display = 'none';
+    }
+    return state;
+  }
+
+  if (effect === 'write' && typeInfo) {
+    const {glyphs, caret} = typeInfo;
+    caret.style.display = 'none';
+    const clamped = Math.min(1, Math.max(0, amount));
+    const feather = 2.5;
+    const cursor = clamped * (glyphs.length + feather);
+    glyphs.forEach((glyph, index) => {
+      if (clamped >= 1) {
+        glyph.style.visibility = 'inherit';
+        glyph.style.opacity = '';
+        return;
+      }
+      const g = Math.min(1, Math.max(0, (cursor - index) / feather));
+      glyph.style.visibility = g > 0 ? 'inherit' : 'hidden';
+      glyph.style.opacity = g >= 1 ? '' : g.toFixed(3);
     });
     return state;
   }
 
   if (amount === 0) return state;
   const remaining = 1 - amount;
+  const nonNegRemaining = Math.max(0, remaining);
+  const clampedOpacity = Math.min(1, Math.max(0, amount));
+
   switch (effect) {
     case 'write':
-      state.clipPath = remaining ? `inset(0 ${100 * remaining}% 0 0) fill-box` : '';
+      state.clipPath = nonNegRemaining ? `inset(0 ${100 * nonNegRemaining}% 0 0) fill-box` : '';
       break;
     case 'from-left':
     case 'from-right': {
       const direction = effect === 'from-left' ? -1 : 1;
-      const lift = Math.sin(Math.PI * amount);
-      if (remaining) {
+      const lift = Math.max(0, Math.sin(Math.PI * Math.min(1, amount)));
+      if (Math.abs(remaining) > 0.001) {
         state.tx = direction * (travel ?? 40) * remaining;
         state.ty = -6 * lift;
+        state.rotateZ = direction * -2.2 * lift;
       }
-      if (element.hasAttribute('data-video-paper') && lift > 0 && remaining) {
+      if (element.hasAttribute('data-video-paper') && lift > 0 && nonNegRemaining) {
         state.filter = `drop-shadow(${-direction * 5 * lift}px ${8 * lift}px 7px rgb(35 40 38 / 0.20))`;
       }
       break;
     }
     case 'paper-open':
-      if (remaining) state.rotateX = -68 * remaining;
+      if (Math.abs(remaining) > 0.001) {
+        state.rotateX = -72 * remaining;
+        if (nonNegRemaining > 0.02) {
+          state.filter = `brightness(${(1 - 0.14 * nonNegRemaining).toFixed(3)})`;
+        }
+      }
       break;
     case 'unroll':
-      state.clipPath = remaining ? `inset(0 0 ${100 * remaining}% 0)` : '';
-      if (remaining) state.ty = -12 * remaining;
+      state.clipPath = nonNegRemaining ? `inset(0 0 ${100 * nonNegRemaining}% 0)` : '';
+      if (Math.abs(remaining) > 0.001) state.ty = -12 * remaining;
       break;
     case 'power':
-      state.clipPath = remaining ? `inset(0 0 ${100 * remaining}% 0)` : '';
-      if (remaining) state.filter = `brightness(${1 - 0.65 * remaining})`;
+      state.clipPath = nonNegRemaining ? `inset(0 0 ${100 * nonNegRemaining}% 0)` : '';
+      if (nonNegRemaining) state.filter = `brightness(${1 - 0.65 * nonNegRemaining})`;
       break;
     case 'rise':
       state.ty = 38 * remaining;
-      state.opacity = String(amount);
+      state.opacity = String(clampedOpacity);
+      break;
+    case 'drop':
+      state.ty = -44 * remaining;
+      state.scale = 1 + 0.04 * nonNegRemaining;
+      state.opacity = String(Math.min(1, clampedOpacity * 1.4));
+      break;
+    case 'zoom-in':
+      state.scale = interpolate(amount, [0, 1], [0.84, 1]);
+      state.opacity = String(Math.min(1, clampedOpacity * 1.25));
+      if (nonNegRemaining > 0.02) {
+        state.filter = `blur(${(6 * nonNegRemaining).toFixed(2)}px)`;
+      }
       break;
     case 'pop':
-      state.scale = interpolate(amount, [0, 0.76, 1], [0.77, 1.06, 1]);
-      state.opacity = String(amount);
+      state.scale = easingUsed === 'spring'
+        ? interpolate(amount, [0, 1], [0.74, 1])
+        : interpolate(amount, [0, 0.72, 1], [0.74, 1.05, 1]);
+      state.opacity = String(clampedOpacity);
       break;
     default:
-      state.opacity = String(amount);
+      state.opacity = String(clampedOpacity);
   }
   return state;
 }
@@ -198,8 +285,11 @@ function computeRevealState(element, effect, amount, glyphs, travel, explicitVis
 function measure(element, viewport) {
   const box = element.getBoundingClientRect();
   const canvas = viewport.getBoundingClientRect();
-  const width = viewport.clientWidth;
-  const height = viewport.clientHeight;
+  const width = viewport.clientWidth || deck.width;
+  const height = viewport.clientHeight || deck.height;
+  if (!canvas.width || !canvas.height) {
+    return {x: 0, y: 0, w: 0, h: 0};
+  }
   return {
     x: (box.left - canvas.left) * width / canvas.width,
     y: (box.top - canvas.top) * height / canvas.height,
@@ -215,6 +305,12 @@ function unionBoxes(elements, viewport) {
   const maxX = Math.max(...boxes.map((b) => b.x + b.w));
   const maxY = Math.max(...boxes.map((b) => b.y + b.h));
   return {x: minX, y: minY, w: maxX - minX, h: maxY - minY};
+}
+
+function clampedPose(cx, cy, scale, W, H) {
+  const tx = Math.min(0, Math.max(W - W * scale, W / 2 - cx * scale));
+  const ty = Math.min(0, Math.max(H - H * scale, H / 2 - cy * scale));
+  return {tx, ty, scale};
 }
 
 function highlightEnvelope(action, clearFrame, clearDuration, frame, fps) {
@@ -248,9 +344,27 @@ function drawOverlayHighlight(node, box, action, envelope) {
     node.style.opacity = String(opacity);
     return;
   }
-  const d = action.kind === 'outline'
-    ? `M ${x - 7} ${y - 7} H ${x + w + 7} V ${y + h + 7} H ${x - 7} Z`
-    : `M ${x} ${y + h + 7} Q ${x + w / 2} ${y + h + 2} ${x + w} ${y + h + 7}`;
+
+  let d;
+  if (action.kind === 'outline') {
+    const p = 8;
+    const r = 10;
+    const left = x - p;
+    const top = y - p;
+    const right = x + w + p;
+    const bottom = y + h + p;
+    d = `M ${left + r} ${top} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${top + r} V ${bottom - r} A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${left + r} A ${r} ${r} 0 0 1 ${left} ${bottom - r} V ${top + r} A ${r} ${r} 0 0 1 ${left + r} ${top} Z`;
+  } else if (action.kind === 'circle') {
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const rx = w / 2 + 18;
+    const ry = h / 2 + 12;
+    d = `M ${cx - rx * 0.92} ${cy - ry * 0.28} C ${cx - rx * 0.9} ${cy - ry * 1.12}, ${cx + rx * 0.98} ${cy - ry * 1.05}, ${cx + rx} ${cy + ry * 0.05} C ${cx + rx * 0.98} ${cy + ry * 1.08}, ${cx - rx * 0.96} ${cy + ry * 1.02}, ${cx - rx * 0.95} ${cy - ry * 0.12}`;
+  } else if (action.kind === 'bracket') {
+    d = `M ${x - 10} ${y - 2} Q ${x - 18} ${y + h / 2} ${x - 10} ${y + h + 2}`;
+  } else {
+    d = `M ${x} ${y + h + 8} Q ${x + w * 0.35} ${y + h + 2} ${x + w * 0.7} ${y + h + 6} T ${x + w} ${y + h + 5}`;
+  }
   node.setAttribute('d', d);
   node.style.strokeDashoffset = String(1 - trace);
   node.style.opacity = String(opacity);
@@ -293,8 +407,17 @@ function Slide({scene, frame, morphContent, offset = 0}) {
 
     const overlay = document.createElementNS(svgNs, 'svg');
     overlay.setAttribute('data-video-overlay', '');
+    overlay.setAttribute('viewBox', `0 0 ${deck.width} ${deck.height}`);
 
     const defs = document.createElementNS(svgNs, 'defs');
+    const blurId = `spotlight-blur-${scene.start}`;
+    const blurFilter = document.createElementNS(svgNs, 'filter');
+    blurFilter.setAttribute('id', blurId);
+    const blurEffect = document.createElementNS(svgNs, 'feGaussianBlur');
+    blurEffect.setAttribute('stdDeviation', '3');
+    blurFilter.append(blurEffect);
+    defs.append(blurFilter);
+
     const maskId = `spotlight-mask-${scene.start}`;
     const mask = document.createElementNS(svgNs, 'mask');
     mask.setAttribute('id', maskId);
@@ -304,7 +427,9 @@ function Slide({scene, frame, morphContent, offset = 0}) {
     maskBg.setAttribute('width', '100%');
     maskBg.setAttribute('height', '100%');
     maskBg.setAttribute('fill', 'white');
-    mask.append(maskBg);
+    const maskGroup = document.createElementNS(svgNs, 'g');
+    maskGroup.setAttribute('filter', `url(#${blurId})`);
+    mask.append(maskBg, maskGroup);
     defs.append(mask);
     overlay.append(defs);
 
@@ -319,12 +444,25 @@ function Slide({scene, frame, morphContent, offset = 0}) {
     overlay.append(spotlightRect);
 
     const highlights = new Map();
+    const defaultStroke = {
+      underline: '#d69500',
+      outline: '#0784ba',
+      circle: '#d69500',
+      bracket: '#0784ba',
+    };
+    const defaultStrokeWidth = {
+      underline: '4.5',
+      outline: '3.5',
+      circle: '4',
+      bracket: '5',
+    };
+
     for (const action of scene.actions.filter(({type}) => type === 'highlight')) {
-      if (!['underline', 'outline', 'marker'].includes(action.kind)) continue;
+      if (!['underline', 'outline', 'circle', 'bracket', 'marker'].includes(action.kind)) continue;
       if (action.kind === 'marker') {
         const rect = document.createElementNS(svgNs, 'rect');
-        rect.setAttribute('rx', '4');
-        rect.setAttribute('fill', action.color ?? 'rgba(250, 204, 21, 0.45)');
+        rect.setAttribute('rx', '5');
+        rect.setAttribute('fill', action.color ?? 'rgba(250, 204, 21, 0.42)');
         rect.style.mixBlendMode = 'multiply';
         rect.style.opacity = '0';
         overlay.append(rect);
@@ -333,8 +471,8 @@ function Slide({scene, frame, morphContent, offset = 0}) {
         const path = document.createElementNS(svgNs, 'path');
         path.setAttribute('pathLength', '1');
         path.setAttribute('fill', 'none');
-        path.setAttribute('stroke', action.color ?? (action.kind === 'outline' ? '#0784ba' : '#d69500'));
-        path.setAttribute('stroke-width', action.kind === 'outline' ? '3' : '5');
+        path.setAttribute('stroke', action.color ?? defaultStroke[action.kind]);
+        path.setAttribute('stroke-width', defaultStrokeWidth[action.kind]);
         path.setAttribute('stroke-linecap', 'round');
         path.setAttribute('stroke-linejoin', 'round');
         path.style.strokeDasharray = '1';
@@ -347,14 +485,32 @@ function Slide({scene, frame, morphContent, offset = 0}) {
 
     const glyphs = new Map();
     for (const action of scene.actions) {
-      if ((action.type === 'reveal' || action.type === 'hide') && action.effect === 'type' && !glyphs.has(action.target)) {
+      if ((action.type === 'reveal' || action.type === 'hide') &&
+          (action.effect === 'type' || action.effect === 'write') &&
+          !glyphs.has(action.target)) {
         const targetEl = targets.get(action.target);
-        if (targetEl) glyphs.set(action.target, typeGlyphs(targetEl));
+        if (targetEl && (action.effect === 'type' || !isVectorWrite(targetEl))) {
+          glyphs.set(action.target, typeGlyphs(targetEl));
+        }
       }
     }
 
+    const splitMeta = new Map();
+    for (const [id, el] of targets) {
+      const bgSection = el.closest('section[data-marpit-advanced-background="background"][data-marpit-advanced-background-split]');
+      if (!bgSection) continue;
+      const rawSplit = bgSection.style.getPropertyValue('--marpit-advanced-background-split');
+      const targetPercent = Number.parseFloat(rawSplit) || 50;
+      splitMeta.set(id, {
+        section: bgSection,
+        container: bgSection.querySelector('div[data-marpit-advanced-background-container]'),
+        side: bgSection.getAttribute('data-marpit-advanced-background-split'),
+        targetPercent,
+      });
+    }
+
     layer.current = {
-      viewport, targets, highlights, mask, maskBg, spotlightRect, glyphs, travel: new Map(),
+      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel: new Map(), splitMeta,
     };
 
     const handle = delayRender(`Loading slide "${scene.slide}"`);
@@ -364,6 +520,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       ...scene.assets.map(loadImage),
       ...[...root.querySelectorAll('img[src]:not([src=""])')].filter((img) => img.getClientRects().length)
         .map((img) => img.decode()),
+      ...themeFonts.map((font) => document.fonts.load(font)),
       document.fonts.ready,
     ]).then(() => autoScalingSettled(root, () => active)).then(() => {
       if (active) {
@@ -381,7 +538,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
   }, [scene, delayRender, continueRender, cancelRender]);
 
   function applyMotion(refresh = false) {
-    const {viewport, targets, highlights, mask, maskBg, spotlightRect, glyphs, travel} = layer.current;
+    const {viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel, splitMeta} = layer.current;
     const elementMeta = new Map((scene.elements ?? []).map((entry) => [entry.id, entry]));
     const revealedIds = new Set(scene.actions.filter((a) => a.type === 'reveal').map((a) => a.target));
 
@@ -403,10 +560,15 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       const meta = elementMeta.get(id) ?? {id, kind: 'custom', parent: null};
       const initiallyVisible = scene.initialVisibility === 'visible' || meta.kind === 'bg-image';
       const visActions = scene.actions.filter((a) => (a.type === 'reveal' || a.type === 'hide') && a.target === id);
+      const splitInfo = splitMeta.get(id);
+      const startsFullScreenSplit = Boolean(
+        splitInfo && visActions[0]?.type === 'reveal' && visActions[0]?.effect === 'split-settle',
+      );
 
-      let visAmount = initiallyVisible ? 1 : 0;
-      let visEffect = 'fade';
-      let explicitVisible = initiallyVisible;
+      let visAmount = startsFullScreenSplit ? 0 : (initiallyVisible ? 1 : 0);
+      let visEffect = startsFullScreenSplit ? 'split-settle' : 'fade';
+      let explicitVisible = initiallyVisible || startsFullScreenSplit;
+      let easingUsed = 'smooth';
 
       if (!initiallyVisible && meta.parent && !visActions.length && revealedIds.has(meta.parent)) {
         // Child with no own reveal/hide inherits directly from its revealed parent.
@@ -417,6 +579,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
           if (frame < action.frame) break;
           if (action.type === 'reveal') {
             visEffect = action.effect;
+            easingUsed = action.easing ?? defaultRevealEasing(visEffect);
             if (lateralEffect(visEffect) && (refresh || !travel.has(id))) {
               element.style.translate = '';
               if (element.matches('blockquote')) {
@@ -428,21 +591,51 @@ function Slide({scene, frame, morphContent, offset = 0}) {
                 travel.set(id, Math.max(28, element.offsetWidth));
               }
             }
-            const duration = Math.max(1, Math.round(fps * (action.duration ?? revealSeconds[visEffect] ?? 0.6)));
-            visAmount = progress(frame, action.frame, duration, revealEasing(visEffect));
-            explicitVisible = visAmount > 0;
+            const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? revealSeconds[visEffect] ?? 0.6)));
+            visAmount = motionProgress(frame, action.frame, durationFrames, fps, easingUsed);
+            explicitVisible = visEffect === 'split-settle' ? true : visAmount > 0;
           } else {
             visEffect = action.effect;
-            const duration = Math.max(1, Math.round(fps * (action.duration ?? 0.45)));
-            visAmount = 1 - progress(frame, action.frame, duration, revealEasing(visEffect));
-            explicitVisible = visAmount > 0;
+            easingUsed = action.easing ?? 'smooth';
+            const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? 0.45)));
+            visAmount = 1 - motionProgress(frame, action.frame, durationFrames, fps, easingUsed);
+            explicitVisible = visEffect === 'split-settle' ? true : visAmount > 0;
           }
         }
       }
 
-      const revealState = computeRevealState(
-        element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible,
-      );
+      let revealState;
+      if (splitInfo && visEffect === 'split-settle') {
+        const clampedSplit = Math.min(1, Math.max(0, visAmount));
+        const pct = Math.min(100, Math.max(5, interpolate(visAmount, [0, 1], [100, splitInfo.targetPercent])));
+        splitInfo.section.style.setProperty('--marpit-advanced-background-split', `${pct}%`);
+        const lift = Math.sin(Math.PI * clampedSplit);
+        if (splitInfo.container) {
+          const edgeShadowX = splitInfo.side === 'right' ? -10 : 10;
+          splitInfo.container.style.boxShadow = lift > 0.01
+            ? `${edgeShadowX}px 0 32px rgb(32 68 88 / ${(0.34 * lift).toFixed(3)})`
+            : '';
+        }
+        revealState = {
+          visibility: 'visible',
+          opacity: '',
+          clipPath: '',
+          tx: 0,
+          ty: 0,
+          scale: interpolate(clampedSplit, [0, 1], [1.04, 1]),
+          rotateX: 0,
+          rotateZ: 0,
+          filter: '',
+        };
+      } else {
+        if (splitInfo) {
+          splitInfo.section.style.setProperty('--marpit-advanced-background-split', `${splitInfo.targetPercent}%`);
+          if (splitInfo.container) splitInfo.container.style.boxShadow = '';
+        }
+        revealState = computeRevealState(
+          element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible, easingUsed,
+        );
+      }
 
       // Accumulate transform / resetTransform
       const pose = scene.actions.reduce((acc, action) => {
@@ -452,7 +645,9 @@ function Slide({scene, frame, morphContent, offset = 0}) {
         const goal = action.type === 'transform'
           ? {dx: action.dx, dy: action.dy, scale: action.scale, rotate: action.rotate}
           : {dx: 0, dy: 0, scale: 1, rotate: 0};
-        const t = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
+        const t = motionProgress(
+          frame, action.frame, Math.round(fps * action.duration), fps, action.easing ?? 'smooth',
+        );
         return {
           dx: interpolate(t, [0, 1], [acc.dx, goal.dx]),
           dy: interpolate(t, [0, 1], [acc.dy, goal.dy]),
@@ -483,6 +678,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       const totalTx = revealState.tx + pose.dx;
       const totalTy = revealState.ty + pose.dy;
       const totalScale = revealState.scale * pose.scale * pulseScale;
+      const totalRotateZ = revealState.rotateZ + pose.rotate;
 
       element.style.visibility = revealState.visibility;
       element.style.opacity = revealState.opacity;
@@ -497,46 +693,56 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       } else {
         element.style.transformOrigin = '';
       }
-      if (pose.rotate) transformParts.push(`rotate(${pose.rotate}deg)`);
+      if (totalRotateZ) transformParts.push(`rotate(${totalRotateZ}deg)`);
       element.style.transform = transformParts.join(' ');
 
       element.style.filter = [revealState.filter, glowFilter].filter(Boolean).join(' ');
     }
 
-    // 2. Overlay SVG highlights (underline, outline, marker)
+    // 2. Overlay SVG highlights (underline, outline, circle, bracket, marker)
     for (const [action, node] of highlights) {
       const targetEl = targets.get(action.target);
       if (!targetEl) continue;
       drawOverlayHighlight(node, measure(targetEl, viewport), action, highlightEnvelopes.get(action));
     }
 
-    // 3. Spotlight dim mask
+    // 3. Smoothly morphing Spotlight dim mask
     const spotState = scene.actions.reduce((acc, action) => {
       if (frame < action.frame || !['spotlight', 'clearSpotlight'].includes(action.type)) return acc;
       const t = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
       if (action.type === 'spotlight') {
+        const nextBoxes = action.targets
+          .map((id) => targets.get(id))
+          .filter(Boolean)
+          .map((el) => measure(el, viewport));
+        const canMorph = acc.dim > 0.02 && acc.boxes.length === nextBoxes.length && nextBoxes.length > 0;
+        const boxes = canMorph
+          ? nextBoxes.map((nb, i) => ({
+              x: interpolate(t, [0, 1], [acc.boxes[i].x, nb.x]),
+              y: interpolate(t, [0, 1], [acc.boxes[i].y, nb.y]),
+              w: interpolate(t, [0, 1], [acc.boxes[i].w, nb.w]),
+              h: interpolate(t, [0, 1], [acc.boxes[i].h, nb.h]),
+            }))
+          : nextBoxes;
         return {
           dim: interpolate(t, [0, 1], [acc.dim, action.dim]),
-          targets: action.targets,
-          padding: action.padding,
-          radius: action.radius,
+          boxes,
+          padding: canMorph ? interpolate(t, [0, 1], [acc.padding, action.padding]) : action.padding,
+          radius: canMorph ? interpolate(t, [0, 1], [acc.radius, action.radius]) : action.radius,
+          softness: canMorph ? interpolate(t, [0, 1], [acc.softness, action.softness ?? 3]) : (action.softness ?? 3),
         };
       }
       return {
+        ...acc,
         dim: interpolate(t, [0, 1], [acc.dim, 0]),
-        targets: acc.targets,
-        padding: acc.padding,
-        radius: acc.radius,
       };
-    }, {dim: 0, targets: [], padding: 14, radius: 12});
+    }, {dim: 0, boxes: [], padding: 14, radius: 12, softness: 3});
 
     spotlightRect.style.opacity = String(spotState.dim);
-    while (mask.children.length > 1) mask.lastChild.remove();
+    blurEffect.setAttribute('stdDeviation', String(spotState.softness));
+    while (maskGroup.firstChild) maskGroup.firstChild.remove();
     if (spotState.dim > 0) {
-      for (const targetId of spotState.targets) {
-        const el = targets.get(targetId);
-        if (!el) continue;
-        const {x, y, w, h} = measure(el, viewport);
+      for (const {x, y, w, h} of spotState.boxes) {
         const cutout = document.createElementNS(svgNs, 'rect');
         cutout.setAttribute('x', String(x - spotState.padding));
         cutout.setAttribute('y', String(y - spotState.padding));
@@ -545,45 +751,44 @@ function Slide({scene, frame, morphContent, offset = 0}) {
         cutout.setAttribute('rx', String(spotState.radius));
         cutout.setAttribute('ry', String(spotState.radius));
         cutout.setAttribute('fill', 'black');
-        mask.append(cutout);
+        maskGroup.append(cutout);
       }
-    } else {
-      void maskBg;
     }
 
-    // 4. Camera (zoom / pan / resetView)
+    // 4. Clamped Cinema Camera (zoom / pan / resetView)
+    const W = viewport.clientWidth || deck.width;
+    const H = viewport.clientHeight || deck.height;
     const camera = scene.actions.reduce((pose, action) => {
       if (frame < action.frame || !['zoom', 'pan', 'resetView'].includes(action.type)) return pose;
-      let end = wide;
+      let end = widePose;
       if (action.type === 'zoom') {
         const els = action.targets.map((id) => targets.get(id)).filter(Boolean);
         if (els.length) {
           const {x, y, w, h} = unionBoxes(els, viewport);
           let targetScale = action.scale;
           if (targetScale === 'auto') {
-            const availW = Math.max(1, viewport.clientWidth - 2 * action.padding);
-            const availH = Math.max(1, viewport.clientHeight - 2 * action.padding);
-            targetScale = Math.min(2.5, Math.max(1.1, Math.min(availW / Math.max(1, w), availH / Math.max(1, h))));
+            const availW = Math.max(1, W - 2 * action.padding);
+            const availH = Math.max(1, H - 2 * action.padding);
+            targetScale = Math.min(2.4, Math.max(1.12, Math.min(availW / Math.max(1, w), availH / Math.max(1, h))));
           }
-          end = {
-            x: 100 * (x + w / 2) / viewport.clientWidth,
-            y: 100 * (y + h / 2) / viewport.clientHeight,
-            scale: targetScale,
-          };
+          end = clampedPose(x + w / 2, y + h / 2, targetScale, W, H);
         }
       } else if (action.type === 'pan') {
-        end = {x: action.x, y: action.y, scale: action.scale ?? pose.scale};
+        const scale = action.scale ?? pose.scale;
+        end = clampedPose((action.x / 100) * W, (action.y / 100) * H, scale, W, H);
       }
-      const amount = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
+      const amount = motionProgress(
+        frame, action.frame, Math.round(fps * action.duration), fps, action.easing ?? 'smooth',
+      );
       return {
-        x: interpolate(amount, [0, 1], [pose.x, end.x]),
-        y: interpolate(amount, [0, 1], [pose.y, end.y]),
+        tx: interpolate(amount, [0, 1], [pose.tx, end.tx]),
+        ty: interpolate(amount, [0, 1], [pose.ty, end.ty]),
         scale: interpolate(amount, [0, 1], [pose.scale, end.scale]),
       };
-    }, wide);
+    }, widePose);
 
-    viewport.style.transformOrigin = `${camera.x}% ${camera.y}%`;
-    viewport.style.transform = `scale(${camera.scale})`;
+    viewport.style.transformOrigin = '0 0';
+    viewport.style.transform = `translate(${camera.tx}px, ${camera.ty}px) scale(${camera.scale})`;
   }
 
   useLayoutEffect(() => {

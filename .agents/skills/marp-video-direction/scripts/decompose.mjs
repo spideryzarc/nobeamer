@@ -6,6 +6,12 @@ function truncate(text, max = 90) {
   return normalized.length > max ? `${normalized.slice(0, max - 1)}…` : normalized;
 }
 
+function readableText($, el, max = 90) {
+  const clone = el.clone();
+  clone.find('mjx-container').replaceWith(' [math] ');
+  return truncate(clone.text(), max);
+}
+
 function firstNonEmptyLine(text, max = 80) {
   const line = (text ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
   return truncate(line, max);
@@ -98,7 +104,6 @@ export function decomposeSlide($, slideSvg, slideIndex) {
     const url = extractBackgroundUrl(figure.attr('style'));
     register(figure, 'bg-image', {
       customId: `s${slideIndex}-bg-${nextNumber('bg-image')}`,
-      defaultEffect: 'fade',
       text: url || 'background',
     });
   });
@@ -112,7 +117,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
       if (/^h[1-6]$/.test(tag)) {
         register(el, 'heading', {
           customId: `s${slideIndex}-heading-${nextNumber('heading')}`,
-          text: truncate(el.text()),
+          text: readableText($, el),
         });
         continue;
       }
@@ -147,7 +152,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
         const kind = classifyBlockquote(el);
         const entry = register(el, kind, {
           customId: `s${slideIndex}-${kind}-${nextNumber(kind)}`,
-          text: truncate(el.text()),
+          text: readableText($, el),
         });
         if (kind === 'card') {
           const tagEl = el.find('a[href^="#card"]:not(:empty)').first();
@@ -155,7 +160,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
             register(tagEl, 'card-tag', {
               parent: entry.id,
               customId: `${entry.id}-tag`,
-              text: truncate(tagEl.text(), 40),
+              text: readableText($, tagEl, 40),
             });
           }
         }
@@ -174,7 +179,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
             parent: entry.id,
             customId: `${entry.id}-item-${liIdx + 1}`,
             defaultEffect: 'rise',
-            text: truncate(liEl.text()),
+            text: readableText($, liEl),
           });
         });
         continue;
@@ -192,7 +197,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
             parent: entry.id,
             customId: `${entry.id}-row-${trIdx + 1}`,
             defaultEffect: 'fade',
-            text: truncate(trEl.text()),
+            text: readableText($, trEl),
           });
         });
         continue;
@@ -203,7 +208,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
         if (el.find('a[href="#cap"]').length) {
           register(el, 'caption', {
             customId: `s${slideIndex}-caption-${nextNumber('caption')}`,
-            text: truncate(el.text()),
+            text: readableText($, el),
           });
           continue;
         }
@@ -231,7 +236,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
         if (el.text().trim() || el.find('mjx-container, img').length) {
           register(el, 'paragraph', {
             customId: `s${slideIndex}-p-${nextNumber('paragraph')}`,
-            text: truncate(el.text() || 'paragraph'),
+            text: readableText($, el) || 'paragraph',
           });
         }
         continue;

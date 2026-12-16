@@ -50,9 +50,9 @@ node "$skill_dir/scripts/video.mjs" check scratch/nobeamer-video/bhaskara/bhaska
 
 Validates the YAML timeline, slide names, element IDs, cues, action parameters, and assets without writing files or launching a browser.
 
-## Preview
+## Preview (Always inspect in Studio)
 
-Author the recipe in `scratch/nobeamer-video/<job>/<deck>.video.yaml` (with `source: ../../../deck.marp.md` for a deck at the project root) and run:
+After `check` passes, always launch Remotion Studio (`preview`) so the composition can be inspected live. Author the recipe in `scratch/nobeamer-video/<job>/<deck>.video.yaml` (with `source: ../../../deck.marp.md` for a deck at the project root) and run:
 
 ```sh
 node "$skill_dir/scripts/video.mjs" preview scratch/nobeamer-video/bhaskara/bhaskara.video.yaml
@@ -81,17 +81,17 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 
 | `type` | Parameters | Behavior |
 | --- | --- | --- |
-| `reveal` | `target` (`str \| str[]`), `at`/`on`, `effect` (`auto` or named), `duration`, `stagger` | Reveals element(s) with nobeamer or chosen animation. |
-| `hide` | `target` (`str \| str[]`), `at`/`on`, `effect` (default `fade`), `duration`, `stagger` | Animates element(s) back to hidden. |
-| `zoom` | `target` (`str \| str[]`), `at`/`on`, `scale` (number or `auto`), `padding`, `duration` | Smoothly zooms camera onto the bounding box of target(s). |
-| `pan` | `x` (0–100), `y` (0–100), `scale` (optional), `at`/`on`, `duration` | Moves camera viewport to percentage coordinates. |
-| `resetView` | `at`/`on`, `duration` | Returns camera to wide framing (`50%, 50%, scale: 1`). |
-| `highlight` | `target` (`str \| str[]`), `at`/`on`, `kind` (`underline \| outline \| marker \| pulse \| glow`), `color`, `duration`, `persist`, `stagger` | Draws animated emphasis or pulses/glows element(s). |
+| `reveal` | `target` (`str \| str[]`), `at`/`on`, `effect` (`auto \| fade \| rise \| drop \| zoom-in \| write \| pop \| type \| from-left \| from-right \| unroll \| power \| paper-open \| split-settle`), `duration`, `easing` (`smooth \| snappy \| spring \| linear`), `stagger` | Reveals element(s) with nobeamer or chosen animation (`split-settle` animates split `bg-image` panels from 100% full-screen to their target left/right split). |
+| `hide` | `target` (`str \| str[]`), `at`/`on`, `effect` (default `fade`), `duration`, `easing`, `stagger` | Animates element(s) back to hidden. |
+| `zoom` | `target` (`str \| str[]`), `at`/`on`, `scale` (number or `auto`), `padding`, `duration`, `easing` | Smoothly zooms camera onto the bounding box of target(s), clamped inside slide bounds. |
+| `pan` | `x` (0–100), `y` (0–100), `scale` (optional), `at`/`on`, `duration`, `easing` | Moves camera viewport to percentage coordinates, clamped inside slide bounds. |
+| `resetView` | `at`/`on`, `duration`, `easing` | Returns camera to wide framing (`scale: 1`). |
+| `highlight` | `target` (`str \| str[]`), `at`/`on`, `kind` (`underline \| outline \| circle \| bracket \| marker \| pulse \| glow`), `color`, `duration`, `persist`, `stagger` | Draws animated emphasis or pulses/glows element(s). |
 | `clearHighlight` | `target` (optional `str \| str[]`), `at`/`on`, `duration`, `stagger` | Fades out persistent (or active) highlights. |
-| `spotlight` | `target` (`str \| str[]`), `at`/`on`, `dim` (0–0.95), `padding`, `radius`, `duration` | Dims the rest of the slide while cutting out target(s). |
+| `spotlight` | `target` (`str \| str[]`), `at`/`on`, `dim` (0–0.95), `padding`, `radius`, `softness` (blur px, default `3`), `duration` | Dims the rest of the slide with feathered cutouts that morph smoothly across consecutive spotlights. |
 | `clearSpotlight` | `at`/`on`, `duration` | Restores full slide brightness. |
-| `transform` | `target` (`str \| str[]`), `at`/`on`, `dx`, `dy`, `scale`, `rotate`, `duration`, `stagger` | Translates, scales, or rotates element(s). |
-| `resetTransform` | `target` (`str \| str[]`), `at`/`on`, `duration`, `stagger` | Returns element(s) to original layout position. |
+| `transform` | `target` (`str \| str[]`), `at`/`on`, `dx`, `dy`, `scale`, `rotate`, `duration`, `easing`, `stagger` | Translates, scales, or rotates element(s). |
+| `resetTransform` | `target` (`str \| str[]`), `at`/`on`, `duration`, `easing`, `stagger` | Returns element(s) to original layout position. |
 
 Use `MM:SS.mmm` for video-wide timestamps or `+MM:SS.mmm` relative to scene start.
 
@@ -109,7 +109,9 @@ The video ignores the deck's `transition` directive and CSS animations, using it
 
 Without a `transition` setting, the renderer uses `morph` when at least one of the two slides has a side photo that fills its panel, and `sheet` otherwise.
 
-## Export
+## Export (Explicit request only)
+
+Never generate `.mp4` files automatically or during tests. Run `render` only when the user explicitly requests an MP4 export:
 
 ```sh
 node "$skill_dir/scripts/video.mjs" render scratch/nobeamer-video/bhaskara/bhaskara.video.yaml --output "$HOME/Videos/bhaskara.mp4"

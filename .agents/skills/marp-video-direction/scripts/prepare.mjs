@@ -179,7 +179,7 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       elements: sceneElements.map(({id, kind, parent}) => ({id, kind, parent})),
       actions,
       markers: scene.markers,
-      panel: matched.panel,
+      panel: backgroundPanel(slide),
       markup: `<div class="marpit">${$.html(slide)}</div>`,
       assets: [...assets],
     });

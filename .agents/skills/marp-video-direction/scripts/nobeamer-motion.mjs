@@ -1,8 +1,10 @@
 export const effects = [
-  'auto', 'fade', 'rise', 'write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open',
+  'auto', 'fade', 'rise', 'write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open', 'drop', 'zoom-in', 'split-settle',
 ];
 
-export const highlightKinds = ['underline', 'outline', 'marker', 'pulse', 'glow'];
+export const highlightKinds = ['underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow'];
+
+export const easings = ['smooth', 'snappy', 'spring', 'linear'];
 
 export const transitionKinds = ['sheet', 'morph', 'wipe', 'dissolve', 'none'];
 
@@ -16,7 +18,10 @@ export const defaultTransitionSeconds = {
 
 export function themeEffect(element) {
   const tag = element.prop('tagName')?.toLowerCase();
-  if (tag === 'figure') return 'fade';
+  if (tag === 'figure') {
+    return element.closest('section[data-marpit-advanced-background-split]').length ? 'split-settle' : 'fade';
+  }
+  if (tag === 'h2' && element.closest('section.lead').length) return 'write';
   if (element.is('mjx-container, mjx-container *')) return 'write';
   if (/^(?:marp-)?h[1-6]$/.test(tag)) return 'type';
   if (element.is('table')) return 'unroll';
