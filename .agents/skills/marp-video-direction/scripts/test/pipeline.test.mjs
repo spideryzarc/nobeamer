@@ -28,6 +28,7 @@ test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions'
   assert.ok(effects.includes('drop'));
   assert.ok(effects.includes('zoom-in'));
   assert.ok(effects.includes('split-settle'));
+  assert.ok(effects.includes('draw'));
   assert.deepEqual(highlightKinds, ['underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow']);
   assert.deepEqual(easings, ['smooth', 'snappy', 'spring', 'linear']);
   assert.ok(transitionKinds.includes('morph'));
@@ -287,6 +288,79 @@ scenes:
       () => prepareDeck({directionPath: badFile, project: repoRoot}),
       /Unknown target "s1-nonexistent-99"/,
     );
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
+});
+
+test('prepareDeck and inspectDeck inline external SVGs, prefix defs IDs, and decompose svg-parts', {skip: skipReason}, async () => {
+  const {inspectDeck, prepareDeck} = await import('../prepare.mjs');
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-svg-'));
+  try {
+    const svgFile = resolve(tempJob, 'diagram.svg');
+    await writeFile(svgFile, `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">
+  <defs>
+    <marker id="tip" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#0784ba" />
+    </marker>
+  </defs>
+  <g id="node-a">
+    <rect x="10" y="50" width="100" height="60" rx="8" fill="#fffdf6" stroke="#204458" />
+    <text x="60" y="85">Alpha</text>
+  </g>
+  <path id="link-ab" d="M 110 80 L 240 80" fill="none" stroke="#0784ba" marker-end="url(#tip)" />
+  <g id="node-b">
+    <rect x="250" y="50" width="100" height="60" rx="8" fill="#204458" />
+    <text x="300" y="85">Beta</text>
+  </g>
+</svg>`);
+    const deckFile = resolve(tempJob, 'deck.marp.md');
+    await writeFile(deckFile, `---
+marp: true
+theme: nobeamer
+---
+
+# Diagram Slide
+
+![Architecture](./diagram.svg)
+`);
+    const manifest = await inspectDeck({markdownPath: deckFile, project: repoRoot});
+    const slide = manifest.slides[0];
+    const svgEl = slide.elements.find((e) => e.kind === 'svg');
+    assert.ok(svgEl);
+    assert.deepEqual(svgEl.children, ['s1-svg-1-node-a', 's1-svg-1-link-ab', 's1-svg-1-node-b']);
+    assert.equal(slide.elements.find((e) => e.id === 's1-svg-1-node-a')?.defaultEffect, 'pop');
+    assert.equal(slide.elements.find((e) => e.id === 's1-svg-1-link-ab')?.defaultEffect, 'draw');
+
+    const yamlFile = resolve(tempJob, 'deck.video.yaml');
+    await writeFile(yamlFile, `
+source: ./deck.marp.md
+scenes:
+  - slide: diagram-slide
+    duration: "00:04.000"
+    actions:
+      - type: reveal
+        target: s1-svg-1
+        at: "+00:00.100"
+      - type: reveal
+        target: s1-svg-1-node-a
+        at: "+00:00.400"
+      - type: reveal
+        target: s1-svg-1-link-ab
+        at: "+00:01.000"
+      - type: reveal
+        target: s1-svg-1-node-b
+        at: "+00:01.800"
+`);
+    const buildDir = resolve(tempJob, 'build');
+    await mkdir(resolve(buildDir, 'src'), {recursive: true});
+    await prepareDeck({directionPath: yamlFile, project: repoRoot, build: buildDir});
+    const prepared = JSON.parse(await readFile(resolve(buildDir, 'src/prepared.json'), 'utf8'));
+    const markup = prepared.scenes[0].markup;
+    assert.match(markup, /id="s1-svg1-tip"/);
+    assert.match(markup, /url\(#s1-svg1-tip\)/);
+    assert.match(markup, /data-el-id="s1-svg-1-link-ab"/);
   } finally {
     await rm(tempJob, {recursive: true, force: true});
   }

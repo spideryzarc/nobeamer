@@ -1,5 +1,5 @@
 export const effects = [
-  'auto', 'fade', 'rise', 'write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open', 'drop', 'zoom-in', 'split-settle',
+  'auto', 'fade', 'rise', 'write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open', 'drop', 'zoom-in', 'split-settle', 'draw',
 ];
 
 export const highlightKinds = ['underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow'];

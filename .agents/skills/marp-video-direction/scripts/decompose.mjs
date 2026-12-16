@@ -1,5 +1,43 @@
 import {themeEffect} from './nobeamer-motion.mjs';
 
+const svgVisualTags = new Set([
+  'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'image', 'use',
+]);
+const svgStrokeTags = new Set(['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect']);
+const svgMaxParts = 40;
+
+const slugify = (text = '') =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28);
+
+function svgLabel(el) {
+  return (
+    el.attr('data-name') ||
+    el.attr('inkscape:label') ||
+    el.attr('id') ||
+    el.attr('aria-label') ||
+    ''
+  ).trim();
+}
+
+function isStrokeOnlyNode($, el) {
+  const tag = el.prop('tagName')?.toLowerCase();
+  if (!svgStrokeTags.has(tag)) return false;
+  const fill = (el.attr('fill') ?? '').trim().toLowerCase();
+  const styleFill = (el.attr('style') ?? '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i)?.[1]?.trim().toLowerCase();
+  return fill === 'none' || styleFill === 'none' || tag === 'line' || tag === 'polyline';
+}
+
+function svgPartDefaultEffect($, el) {
+  const tag = el.prop('tagName')?.toLowerCase();
+  if (tag === 'text') return 'fade';
+  if (isStrokeOnlyNode($, el)) return 'draw';
+  if (tag === 'g') {
+    const shapes = el.find([...svgStrokeTags].join(',')).toArray();
+    if (shapes.length && shapes.every((node) => isStrokeOnlyNode($, $(node)))) return 'draw';
+  }
+  return 'pop';
+}
+
 function truncate(text, max = 90) {
   const normalized = (text ?? '').replace(/\s+/g, ' ').trim();
   if (!normalized) return '';
@@ -108,6 +146,74 @@ export function decomposeSlide($, slideSvg, slideIndex) {
     });
   });
 
+  function registerSvg(svgEl) {
+    const num = nextNumber('svg');
+    const svgTitle = svgEl.attr('aria-label') || svgEl.children('title').first().text() || svgEl.attr('data-svg-source');
+    const svgEntry = register(svgEl, 'svg', {
+      customId: `s${slideIndex}-svg-${num}`,
+      defaultEffect: 'fade',
+      text: truncate(svgTitle || `SVG diagram ${num}`),
+    });
+
+    const visualChildren = (parentEl) =>
+      parentEl.children().toArray().filter((n) => svgVisualTags.has(n.tagName?.toLowerCase()));
+
+    let topParts = visualChildren(svgEl);
+    if (topParts.length === 1 && topParts[0].tagName?.toLowerCase() === 'g') {
+      const inner = visualChildren($(topParts[0]));
+      if (inner.length > 1) topParts = inner;
+    }
+
+    function collectParts(nodes) {
+      const collected = [];
+      for (const node of nodes) {
+        const nodeEl = $(node);
+        const nodeTag = node.tagName?.toLowerCase();
+        if (!svgVisualTags.has(nodeTag)) continue;
+        if (nodeTag === 'g' && !svgLabel(nodeEl)) {
+          const nested = visualChildren(nodeEl);
+          if (nested.length && nested.some((c) => Boolean(svgLabel($(c))))) {
+            collected.push(...collectParts(nested));
+            continue;
+          }
+        }
+        collected.push(node);
+      }
+      return collected;
+    }
+
+    let parts = collectParts(topParts);
+    if (parts.length > svgMaxParts) {
+      const named = parts.filter((n) => Boolean(svgLabel($(n))));
+      parts = named.length > 0 && named.length <= svgMaxParts ? named : [];
+    }
+
+    const usedIds = new Set();
+    let partCounter = 1;
+    for (const partNode of parts) {
+      const partEl = $(partNode);
+      const label = svgLabel(partEl);
+      const slug = slugify(label);
+      const partId = slug && !usedIds.has(slug)
+        ? `${svgEntry.id}-${slug}`
+        : `${svgEntry.id}-part-${partCounter++}`;
+      usedIds.add(slug || partId);
+
+      const textNodes = partEl.is('text')
+        ? [partEl.text()]
+        : partEl.find('text').toArray().map((t) => $(t).text());
+      const joinedText = truncate(textNodes.map((t) => t.trim()).filter(Boolean).join(' '), 70);
+      const partText = joinedText || label || partNode.tagName?.toLowerCase() || 'part';
+
+      register(partEl, 'svg-part', {
+        parent: svgEntry.id,
+        customId: partId,
+        defaultEffect: svgPartDefaultEffect($, partEl),
+        text: partText,
+      });
+    }
+  }
+
   function walkChildren(container) {
     for (const node of container.children().toArray()) {
       const el = $(node);
@@ -203,6 +309,11 @@ export function decomposeSlide($, slideSvg, slideIndex) {
         continue;
       }
 
+      if (tag === 'svg') {
+        registerSvg(el);
+        continue;
+      }
+
       if (tag === 'p') {
         if (isSplitOnly($, el)) continue;
         if (el.find('a[href="#cap"]').length) {
@@ -225,6 +336,10 @@ export function decomposeSlide($, slideSvg, slideIndex) {
             });
             continue;
           }
+          if (onlyTag === 'svg') {
+            registerSvg(only);
+            continue;
+          }
           if (onlyTag === 'img' && only.attr('alt') !== 'split') {
             register(only, 'image', {
               customId: `s${slideIndex}-image-${nextNumber('image')}`,
@@ -233,7 +348,7 @@ export function decomposeSlide($, slideSvg, slideIndex) {
             continue;
           }
         }
-        if (el.text().trim() || el.find('mjx-container, img').length) {
+        if (el.text().trim() || el.find('mjx-container, img, svg').length) {
           register(el, 'paragraph', {
             customId: `s${slideIndex}-p-${nextNumber('paragraph')}`,
             text: readableText($, el) || 'paragraph',

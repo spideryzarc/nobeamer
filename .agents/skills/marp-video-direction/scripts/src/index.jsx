@@ -88,6 +88,10 @@ const styles = `
     background: var(--tertiary, #0784ba);
     border-radius: 2px;
   }
+  [data-el-kind="svg-part"] {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
 `;
 
 const imageLoads = new Map();
@@ -155,6 +159,7 @@ const revealSeconds = {
   drop: 0.58,
   'zoom-in': 0.52,
   'split-settle': 0.9,
+  draw: 0.65,
 };
 const lateralEffect = (effect) => effect === 'from-left' || effect === 'from-right';
 const isVectorWrite = (element) => element instanceof SVGElement || element.matches('mjx-container, mjx-container *');
@@ -166,7 +171,7 @@ function defaultRevealEasing(effect) {
   return 'smooth';
 }
 
-function computeRevealState(element, effect, amount, typeInfo, travel, explicitVisible, easingUsed) {
+function computeRevealState(element, effect, amount, typeInfo, travel, explicitVisible, easingUsed, drawNodes) {
   const state = {
     visibility: amount === 0 ? 'hidden' : (explicitVisible ? 'visible' : ''),
     opacity: '',
@@ -212,6 +217,25 @@ function computeRevealState(element, effect, amount, typeInfo, travel, explicitV
       glyph.style.visibility = g > 0 ? 'inherit' : 'hidden';
       glyph.style.opacity = g >= 1 ? '' : g.toFixed(3);
     });
+    return state;
+  }
+
+  if (effect === 'draw' && drawNodes?.length) {
+    const clamped = Math.min(1, Math.max(0, amount));
+    for (const item of drawNodes) {
+      const {node, origDashArray, origDashOffset, origFillOpacity, hasFill} = item;
+      if (clamped >= 1) {
+        node.style.strokeDasharray = origDashArray;
+        node.style.strokeDashoffset = origDashOffset;
+        node.style.fillOpacity = origFillOpacity;
+      } else {
+        node.style.strokeDasharray = '1';
+        node.style.strokeDashoffset = String((1 - clamped).toFixed(4));
+        if (hasFill) {
+          node.style.fillOpacity = String(Math.min(1, Math.max(0, (clamped - 0.55) / 0.45)).toFixed(3));
+        }
+      }
+    }
     return state;
   }
 
@@ -495,6 +519,26 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       }
     }
 
+    const drawMeta = new Map();
+    const geomSel = 'path, line, polyline, polygon, rect, circle, ellipse';
+    for (const action of scene.actions) {
+      if ((action.type === 'reveal' || action.type === 'hide') && action.effect === 'draw' && !drawMeta.has(action.target)) {
+        const targetEl = targets.get(action.target);
+        if (!targetEl) continue;
+        const nodes = targetEl.matches(geomSel) ? [targetEl] : [...targetEl.querySelectorAll(geomSel)];
+        drawMeta.set(action.target, nodes.map((node) => {
+          const origDashArray = node.style.strokeDasharray;
+          const origDashOffset = node.style.strokeDashoffset;
+          const origFillOpacity = node.style.fillOpacity;
+          const fillAttr = (node.getAttribute('fill') ?? '').trim().toLowerCase();
+          const styleFill = (node.style.fill ?? '').trim().toLowerCase();
+          const hasFill = fillAttr !== 'none' && styleFill !== 'none';
+          node.setAttribute('pathLength', '1');
+          return {node, origDashArray, origDashOffset, origFillOpacity, hasFill};
+        }));
+      }
+    }
+
     const splitMeta = new Map();
     for (const [id, el] of targets) {
       const bgSection = el.closest('section[data-marpit-advanced-background="background"][data-marpit-advanced-background-split]');
@@ -510,7 +554,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
     }
 
     layer.current = {
-      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel: new Map(), splitMeta,
+      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel: new Map(), splitMeta, drawMeta,
     };
 
     const handle = delayRender(`Loading slide "${scene.slide}"`);
@@ -538,7 +582,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
   }, [scene, delayRender, continueRender, cancelRender]);
 
   function applyMotion(refresh = false) {
-    const {viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel, splitMeta} = layer.current;
+    const {viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel, splitMeta, drawMeta} = layer.current;
     const elementMeta = new Map((scene.elements ?? []).map((entry) => [entry.id, entry]));
     const revealedIds = new Set(scene.actions.filter((a) => a.type === 'reveal').map((a) => a.target));
 
@@ -588,7 +632,8 @@ function Slide({scene, frame, morphContent, offset = 0}) {
                 const distance = visEffect === 'from-left' ? x + w : section.clientWidth - x;
                 travel.set(id, Math.max(0, distance) + 12);
               } else {
-                travel.set(id, Math.max(28, element.offsetWidth));
+                const width = element.offsetWidth ?? measure(element, viewport).w;
+                travel.set(id, Math.max(28, Number.isFinite(width) ? width : 120));
               }
             }
             const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? revealSeconds[visEffect] ?? 0.6)));
@@ -633,7 +678,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
           if (splitInfo.container) splitInfo.container.style.boxShadow = '';
         }
         revealState = computeRevealState(
-          element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible, easingUsed,
+          element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible, easingUsed, drawMeta.get(id),
         );
       }
 

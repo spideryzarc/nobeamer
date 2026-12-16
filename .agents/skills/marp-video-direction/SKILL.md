@@ -5,62 +5,112 @@ description: Decompose a nobeamer Marp deck into identified elements and author 
 
 # Direct a video from a Marp deck
 
-1. **Inspect and decompose the deck first.** Run [scripts/video.mjs](scripts/video.mjs) in `inspect` mode on the `.marp.md` file (saving to `scratch/nobeamer-video/<job>/elements.yaml` or reading stdout) to obtain the catalog of slides and semantic element IDs (`s1-heading-1`, `s5-math-1-row-1`, `s2-postit-1`, etc.). Also read the original `.marp.md` and any supplied narration or timed transcript. Keep the deck's wording, language, formulas, images, and theme in the original.
+1. **Inspect and decompose the deck first.** Run [scripts/video.mjs](scripts/video.mjs) in `inspect` mode on the `.marp.md` file (saving to `scratch/nobeamer-video/<job>/elements.yaml` or reading stdout) to obtain the catalog of slides and semantic element IDs (`s1-heading-1`, `s5-math-1-row-1`, `s2-postit-1`, `s6-svg-1-arrow-1`, etc.). Local `.svg` images are automatically inlined and decomposed into `svg-part` IDs (SVGs with >40 unnamed nodes expose only the parent `svg` unless groups have `id`/`data-name`/`inkscape:label`). Also read the original `.marp.md` and any supplied narration or timed transcript. Keep the deck's wording, language, formulas, images, and theme in the original.
 2. **Author the YAML timeline.** Create or edit `scratch/nobeamer-video/<job>/<deck>.video.yaml` in the deck project. Before writing, check that existing directories and file symlinks resolve inside the project. Ensure the project's existing ignore rules cover the recipe and edit `.gitignore` only when needed and when its target is inside the project. Set `source` to the original deck, relative to the recipe (for a deck at the project root, use `../../../deck.marp.md`).
-3. **Reference decomposed IDs freely.** Write contiguous scenes from `00:00.000`, identifying each slide by its Marp heading ID or numeric slide ID. All content elements start **hidden by default** at the start of each scene (`initialVisibility: hidden`, except `bg-image`; set `initialVisibility: visible` on a scene to override). Sequence actions freely across the 5 animation families (`reveal`/`hide`, `zoom`/`pan`/`resetView`, `highlight`/`clearHighlight`, `spotlight`/`clearSpotlight`, `transform`/`resetTransform`). Use `stagger` with `target: [...]` arrays to reveal lists or calculation rows in sequence. Use `customTargets` only as an escape hatch for CSS selectors not covered by the catalog.
-4. **Time scenes and cues.** Write times as `MM:SS.mmm`. Give a silent scene a `duration` and time its events from the scene start with a leading `+`, so changing one scene leaves the others intact. When the user supplies audio, use absolute times, reference it in `narration`, and use `cues` to name verified moments in the track. If only an untimed script is available, or for a silent video, report proposed timings as provisional.
+3. **Reference decomposed IDs freely.** Write contiguous scenes from `"00:00.000"`, identifying each slide by its Marp heading ID or numeric slide ID. All content elements start **hidden by default** at the start of each scene (`initialVisibility: hidden`, except `bg-image`; set `initialVisibility: visible` on a scene to override). Sequence actions freely across the 5 animation families (`reveal`/`hide`, `zoom`/`pan`/`resetView`, `highlight`/`clearHighlight`, `spotlight`/`clearSpotlight`, `transform`/`resetTransform`). Use `stagger` with `target: [...]` arrays to reveal lists, cards, or calculation rows in sequence. Use `customTargets` only as an escape hatch for CSS selectors not covered by the catalog.
+4. **Time scenes and cues.** Quote all timestamps as `"MM:SS.mmm"`. Give a silent scene a `duration` and time its events from the scene start with a leading `+` (`"+00:01.000"`), so changing one scene leaves the others intact. When the user supplies audio, use absolute times, reference it in `narration`, and use `cues` to name verified moments in the track. If only an untimed script is available, or for a silent video, report proposed timings as provisional.
 5. **Check, always preview, and only export on request.** Run `check` after each edit and fix any invalid IDs or times it reports. **Always launch Remotion Studio (`preview`)** after `check` passes and present/open the `http://localhost:<port>` URL so the video can be inspected visually. Keep the recipe and all automatically generated files inside the deck project. **NEVER run `render` or generate `.mp4` files during tests or verification** — use `render` only when the user explicitly asks for an MP4 export and provides a destination.
 
 ## Recipe format (`.video.yaml`)
+
+See [Reference & Defaults](references/usage.md#yaml-timeline-reference) for the full schema, all 14 effect visuals/durations, highlight colors, and element kinds.
 
 ```yaml
 source: ../../../deck.marp.md
 fps: 30
 scenes:
-  - slide: example-slide
-    duration: 00:08.000
-    cues:
-      intro: +00:00.500
-      focus: +00:02.500
+  - slide: cover-slide
+    duration: "00:04.500"
+    transition:
+      kind: sheet
+      duration: 0.7
     actions:
       - type: reveal
-        target: s1-heading-1
-        at: +00:00.100
+        target: s1-bg-1
+        at: "+00:00.350"
+        effect: split-settle
+        easing: snappy
       - type: reveal
-        target: [s1-list-1-item-1, s1-list-1-item-2]
+        target: s1-heading-1
+        at: "+00:00.850"
+        effect: type
+      - type: reveal
+        target: s1-heading-2
+        at: "+00:01.700"
+        effect: write
+        duration: 1.1
+  - slide: diagram-slide
+    duration: "00:08.500"
+    cues:
+      intro: "+00:00.800"
+      focus: "+00:03.400"
+    actions:
+      - type: reveal
+        target: s2-heading-1
+        at: "+00:00.250"
+      - type: reveal
+        target: s2-svg-1
         on: intro
-        effect: rise
-        stagger: 0.7
+        effect: fade
+        duration: 0.25
+      - type: reveal
+        target: s2-svg-1-node-a
+        at: "+00:01.000"
+        effect: pop
+        easing: spring
+      - type: reveal
+        target: s2-svg-1-arrow-1
+        at: "+00:01.500"
+        effect: draw
+      - type: reveal
+        target: s2-svg-1-node-b
+        at: "+00:02.100"
+        effect: pop
+        easing: spring
       - type: zoom
-        target: s1-list-1-item-2
+        target: s2-svg-1-node-b
         on: focus
         scale: auto
-      - type: highlight
-        target: s1-list-1-item-2
-        at: +00:03.200
-        kind: marker
-        color: "#fde047"
       - type: spotlight
-        target: s1-list-1-item-2
-        at: +00:04.200
-        dim: 0.55
+        target: s2-svg-1-node-b
+        on: focus
+        dim: 0.5
+      - type: transform
+        target: s2-svg-1-node-b
+        at: "+00:03.800"
+        dy: -8
+        scale: 1.05
+        easing: spring
+      - type: highlight
+        target: s2-svg-1-node-b
+        at: "+00:04.200"
+        kind: glow
+        color: "#fde047"
+      - type: resetTransform
+        target: s2-svg-1-node-b
+        at: "+00:06.400"
       - type: clearSpotlight
-        at: +00:06.200
+        at: "+00:06.500"
       - type: resetView
-        at: +00:06.500
+        at: "+00:06.600"
 ```
 
-- **Visibility (`reveal`, `hide`)**: `effect` accepts `auto` (`reveal` only), `fade`, `rise`, `drop`, `zoom-in`, `write`, `pop`, `type` (with live cursor caret), `from-left`, `from-right`, `unroll`, `power`, `paper-open`, `split-settle` (for `bg-image` split panels: holds full-screen and closes down to the slide's left/right split percentage), plus optional `duration` (seconds), `easing` (`smooth | snappy | spring | linear`), and `stagger` (seconds). Elements can be revealed and hidden multiple times. If a container is revealed and its children have no own `reveal`, they appear with it; if children have their own `reveal`, they wait for their own timestamps.
-- **Camera (`zoom`, `pan`, `resetView`)**: `zoom` takes `target` (`string | string[]`), `scale` (number or `auto`), `padding`, `duration`, and `easing`; `pan` takes `x` (0–100), `y` (0–100), optional `scale`, `duration`, and `easing`. Both clamp automatically to slide edges so the viewport never exposes blank borders.
+- **Visibility (`reveal`, `hide`)**: `effect` accepts `auto` (`reveal` only), `fade`, `rise`, `drop`, `zoom-in`, `write`, `draw`, `pop`, `type` (with live cursor caret), `from-left`, `from-right`, `unroll`, `power`, `paper-open`, `split-settle`, plus optional `duration` (seconds), `easing` (`smooth | snappy | spring | linear`), and `stagger` (seconds). `hide` plays any non-`auto` effect in reverse (default `fade`, `0.45s`). Elements can be revealed and hidden multiple times.
+- **Camera (`zoom`, `pan`, `resetView`)**: `zoom` takes `target` (`string | string[]`), `scale` (number or `auto`), `padding`, `duration`, and `easing`; `pan` takes `x` (0–100), `y` (0–100), optional `scale`, `duration`, and `easing`. Both clamp automatically to slide edges.
 - **Emphasis (`highlight`, `clearHighlight`)**: `kind` accepts `underline`, `outline`, `circle`, `bracket`, `marker`, `pulse`, `glow`, with optional `color`, `duration`, `persist` (`true`/`false`), and `stagger`.
-- **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `softness`, `duration`) around one or more `target` IDs. Consecutive `spotlight` actions morph their cutout smoothly from target to target.
+- **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `softness`, `duration`) around `target` IDs.
 - **Element motion (`transform`, `resetTransform`)**: animates `dx`, `dy`, `scale`, `rotate`, `duration`, and `easing` on elements cleanly alongside reveals.
 - **Transitions (`transition`)**: optional per outgoing scene (`sheet`, `morph`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`). Without one, the renderer picks `morph` when a side photo moves between slides and `sheet` otherwise.
 
 ## Choreography & Pacing
 
-- **Rhythm**: follow an **establish → focus → emphasize → release** cycle per beat. Reveal the heading and context first, bring in supporting cards or calculation rows with `stagger` (`0.4s`–`1.2s`), zoom or spotlight the active concept, emphasize with `highlight` (`marker`/`circle`/`bracket`), and `resetView` / `clearSpotlight` before the outgoing transition.
-- **Recommended pairings**: use `split-settle` on cover/split `bg-image` panels (`s1-bg-1`) so the hero image opens full-screen before closing into its side split as the heading enters (`type`), `write` on handwritten Caveat subtitles (`section.lead h2` — reveals letter-by-letter with a soft ink feather across wrapped lines, without a caret) and formulas/calculation rows (smooth left-to-right vector sweep), `paper-open` or `from-left`/`from-right` with `snappy` or `spring` easing on cards/post-its, `unroll` + `rise` stagger on lists/tables, `power` on code blocks, `drop` with `spring` for punchy conclusions, and `zoom-in` for focal callouts.
+- **Rhythm**: follow an **establish → focus → emphasize → release** cycle per beat. Leave `"+00:00.200"`–`"+00:00.500"` after an incoming `sheet`/`morph` transition before revealing the first heading so content does not enter unseen beneath the transition. Never `zoom`, `spotlight`, or `highlight` an element before it has been revealed.
+- **Containers and children**: for `math-resolution`, `table`, and `svg` diagrams with animated children, reveal the parent container first (`paper-open` / `unroll` / short `fade`), then reveal children individually or with `stagger` (`0.4s`–`1.2s`). If a parent is revealed and its children have no `reveal` of their own, they appear with it; if children have their own `reveal`, they wait for their timestamps.
+- **Recommended pairings**: use `split-settle` on cover or post-`sheet`/`wipe`/`dissolve` split `bg-image` panels (`s1-bg-1`) so the photo opens full-screen before closing into its side split; `type` on headings; `write` on handwritten Caveat subtitles (`section.lead h2` — letter-by-letter across wrapped lines, no caret) and MathJax formulas/rows; `draw` on SVG connectors/arrows; `pop` with `spring` on SVG nodes and `card-tag`s; `paper-open` or `from-left`/`from-right` with `snappy`/`spring` on cards/post-its; `unroll` + `rise` on lists/tables; `power` on code blocks; `drop` with `spring` for punchy callouts; `zoom-in` for focused blocks.
+- **Avoid these pitfalls**:
+  - **No `split-settle` after `morph`**: if the previous scene used `transition: morph`, the side photo already morphs into place — do not put `split-settle` on the incoming `bg-image`.
+  - **Dark `invert` slides**: `highlight: marker` uses `mix-blend-mode: multiply` and disappears on dark backgrounds; use `glow`, `outline`, `circle`, or `bracket` with light colors (`#fde047`, `#38bdf8`).
+  - **Morphing `spotlight`**: consecutive `spotlight` actions glide their cutout smoothly only when they have the **same target count** (e.g., 1 target → 1 target).
 
 ## Commands
 

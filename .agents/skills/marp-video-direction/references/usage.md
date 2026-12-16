@@ -40,7 +40,8 @@ Generates a YAML (or `--format json`) inventory of every slide (`index`, `id`, `
 - `table` and child `table-row`s (`sN-table-1`, `sN-table-1-row-1`, ...)
 - `code`: `pre` or `.code-scroll` (`sN-code-1`)
 - `card` and child `card-tag`, `postit`, `alert`, `success`, `dark-block`, `quote` (`sN-card-1`, `sN-card-1-tag`, `sN-postit-1`, ...)
-- `image`: inline/standalone images excluding `![split]()` (`sN-image-1`)
+- `svg` and child `svg-part` (`sN-svg-1`, `sN-svg-1-<id>`, `sN-svg-1-part-1`, ...): both inline `<svg>` and local `.svg` images (`![alt](diagram.svg)`) are automatically inlined (with prefixed `<defs>` IDs) and decomposed into animatable named/structural parts. SVGs with more than `40` unnamed visual nodes only register named parts (or only the parent `svg` if none are named).
+- `image`: inline/standalone raster images excluding `![split]()` (`sN-image-1`)
 
 ## Check
 
@@ -70,42 +71,82 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `narration` | Optional relative path to audio file (`null` if silent). |
 | `fps` | Frame rate (default `30`). |
 | `scenes[].slide` | Marp heading ID or numeric slide ID. |
-| `scenes[].duration` / `end` | Required (mutually exclusive). Scenes are contiguous from `00:00.000`, so `start` is optional. |
+| `scenes[].duration` / `end` | Required (mutually exclusive). Scenes are contiguous from `"00:00.000"`, so `start` is optional. |
 | `scenes[].initialVisibility` | `hidden` (default: content starts hidden) or `visible`. |
 | `scenes[].transition` | Optional outgoing transition: `sheet`, `morph`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`. |
 | `scenes[].cues` | Optional map `cueId: "MM:SS.mmm"` (or `"+MM:SS.mmm"`), adding markers in Studio. |
 | `scenes[].customTargets` | Optional escape-hatch map `customId: "CSS selector"` for sub-elements not in `elements.yaml`. |
 | `scenes[].actions` | List of timeline actions. |
 
-### Action Families
+### Action Families & Defaults
 
-| `type` | Parameters | Behavior |
+| `type` | Parameters & Defaults | Behavior |
 | --- | --- | --- |
-| `reveal` | `target` (`str \| str[]`), `at`/`on`, `effect` (`auto \| fade \| rise \| drop \| zoom-in \| write \| pop \| type \| from-left \| from-right \| unroll \| power \| paper-open \| split-settle`), `duration`, `easing` (`smooth \| snappy \| spring \| linear`), `stagger` | Reveals element(s) with nobeamer or chosen animation (`split-settle` animates split `bg-image` panels from 100% full-screen to their target left/right split). |
-| `hide` | `target` (`str \| str[]`), `at`/`on`, `effect` (default `fade`), `duration`, `easing`, `stagger` | Animates element(s) back to hidden. |
-| `zoom` | `target` (`str \| str[]`), `at`/`on`, `scale` (number or `auto`), `padding`, `duration`, `easing` | Smoothly zooms camera onto the bounding box of target(s), clamped inside slide bounds. |
-| `pan` | `x` (0–100), `y` (0–100), `scale` (optional), `at`/`on`, `duration`, `easing` | Moves camera viewport to percentage coordinates, clamped inside slide bounds. |
-| `resetView` | `at`/`on`, `duration`, `easing` | Returns camera to wide framing (`scale: 1`). |
-| `highlight` | `target` (`str \| str[]`), `at`/`on`, `kind` (`underline \| outline \| circle \| bracket \| marker \| pulse \| glow`), `color`, `duration`, `persist`, `stagger` | Draws animated emphasis or pulses/glows element(s). |
-| `clearHighlight` | `target` (optional `str \| str[]`), `at`/`on`, `duration`, `stagger` | Fades out persistent (or active) highlights. |
-| `spotlight` | `target` (`str \| str[]`), `at`/`on`, `dim` (0–0.95), `padding`, `radius`, `softness` (blur px, default `3`), `duration` | Dims the rest of the slide with feathered cutouts that morph smoothly across consecutive spotlights. |
-| `clearSpotlight` | `at`/`on`, `duration` | Restores full slide brightness. |
-| `transform` | `target` (`str \| str[]`), `at`/`on`, `dx`, `dy`, `scale`, `rotate`, `duration`, `easing`, `stagger` | Translates, scales, or rotates element(s). |
-| `resetTransform` | `target` (`str \| str[]`), `at`/`on`, `duration`, `easing`, `stagger` | Returns element(s) to original layout position. |
+| `reveal` | `target` (`str \| str[]`), `at`/`on`, `effect` (default `auto`), `duration` (see table below), `easing` (see table below), `stagger` (`0`) | Reveals element(s) with nobeamer preset or chosen animation. |
+| `hide` | `target` (`str \| str[]`), `at`/`on`, `effect` (default `fade`, never `auto`), `duration` (`0.45`), `easing` (`smooth`), `stagger` (`0`) | Plays any reveal effect in reverse to hide element(s). |
+| `zoom` | `target` (`str \| str[]`), `at`/`on`, `scale` (`1.45` or `auto` clamped `1.12`–`2.4`), `padding` (`48`), `duration` (`0.6`), `easing` (`smooth`) | Smoothly zooms camera onto the union bounding box of target(s), clamped inside slide bounds. |
+| `pan` | `x` (`0`–`100`), `y` (`0`–`100`), `scale` (optional, keeps current), `at`/`on`, `duration` (`0.6`), `easing` (`smooth`) | Moves camera viewport to percentage coordinates, clamped inside slide bounds. |
+| `resetView` | `at`/`on`, `duration` (`0.6`), `easing` (`smooth`) | Returns camera to wide framing (`scale: 1`). |
+| `highlight` | `target` (`str \| str[]`), `at`/`on`, `kind` (default `underline`), `color` (optional CSS), `duration` (`1.8`), `persist` (`false`), `stagger` (`0`) | Draws animated emphasis or pulses/glows element(s). |
+| `clearHighlight` | `target` (optional `str \| str[]`), `at`/`on`, `duration` (`0.3`), `stagger` (`0`) | Fades out persistent (or active) highlights; omit `target` to clear all. |
+| `spotlight` | `target` (`str \| str[]`), `at`/`on`, `dim` (`0.55`, range `0`–`0.95`), `padding` (`14`), `radius` (`12`), `softness` (`3` px blur), `duration` (`0.45`) | Dims the rest of the slide with feathered cutouts that morph smoothly across consecutive spotlights. |
+| `clearSpotlight` | `at`/`on`, `duration` (`0.4`) | Restores full slide brightness. |
+| `transform` | `target` (`str \| str[]`), `at`/`on`, `dx` (`0`), `dy` (`0`), `scale` (`1`), `rotate` (`0` deg), `duration` (`0.5`), `easing` (`smooth`), `stagger` (`0`) | Translates, scales, or rotates element(s) cleanly alongside reveals. |
+| `resetTransform` | `target` (`str \| str[]`), `at`/`on`, `duration` (`0.5`), `easing` (`smooth`), `stagger` (`0`) | Returns element(s) to original layout position. |
 
-Use `MM:SS.mmm` for video-wide timestamps or `+MM:SS.mmm` relative to scene start.
+Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to scene start.
+
+### Reveal & Hide Effects
+
+| `effect` | Visual motion | Default duration | Default `easing` | Best-fit elements |
+| --- | --- | --- | --- | --- |
+| `fade` | Opacity `0 → 1` in place | `0.6s` (`hide`: `0.45s`) | `smooth` | Captions, table rows, SVG containers, clean `hide` |
+| `rise` | Slides up `38px` while fading in | `0.6s` | `smooth` | Paragraphs, list items, body text |
+| `drop` | Drops from `-44px` above with subtle scale settle | `0.58s` | `spring` | Punchy callouts, final post-its, takeaways |
+| `zoom-in` | Scales `0.84 → 1` while clearing `6px` blur | `0.52s` | `smooth` | Focal paragraphs, dark blocks, standalone graphics |
+| `pop` | Scales `0.74 → 1.05 → 1` with fade | `0.6s` | `linear` | SVG diagram nodes, `card-tag` badges, icons |
+| `type` | Types grapheme-by-grapheme with blinking blue caret | `0.72s` | `linear` | Slide headings (`h1`–`h6`) |
+| `write` | HTML text: letter-by-letter across wrapped lines with soft ink feather (no caret); MathJax/SVG: left-to-right vector clip sweep | `0.45s` | `linear` | Handwritten `Caveat` subtitles (`section.lead h2`), formulas, `formula-row`s |
+| `draw` | Traces SVG strokes (`pathLength="1"`) and fades fill in near completion | `0.65s` | `smooth` | SVG arrows, connectors, outlines (`svg-part`) |
+| `from-left` | Slides in from off-screen left with paper lift, slight tilt, and shadow | `0.68s` | `snappy` | Left post-its (`#i`, `#a`, `#s`), list items |
+| `from-right` | Slides in from off-screen right with paper lift, slight tilt, and shadow | `0.68s` | `snappy` | Right post-its (`#i-r`, `#a-r`, `#s-r`), `kbd` |
+| `paper-open` | Hinges open from top edge (`perspective(900px) rotateX(-72deg → 0)`) | `0.58s` | `smooth` | `#card` index cards, centered post-its (`#-c`), `.math-resolution` |
+| `unroll` | Unclips top-to-bottom while settling `-12px → 0` | `0.52s` | `smooth` | `list` containers, `table` containers |
+| `power` | Unclips top-to-bottom while brightening `0.35 → 1` | `0.66s` | `smooth` | `code` / `.code-scroll` blocks, `#d` dark blocks |
+| `split-settle` | Starts `bg-image` visible at `100%` full-screen (`scale: 1.04`) and closes to its Marp left/right split | `0.9s` | `snappy` | Cover or post-`sheet`/`wipe`/`dissolve` split `bg-image` panels |
+
+`easing` options: `smooth` (cubic in-out), `snappy` (fast-out ease), `spring` (Remotion spring physics), and `linear`.
+
+### Highlight Kinds
+
+| `kind` | Visual mark | Default color | Notes |
+| --- | --- | --- | --- |
+| `underline` | Organic curved pen stroke beneath target | `#d69500` | Great for slide headings and key phrases |
+| `outline` | Rounded-corner box traced around target | `#0784ba` | Clean frame for cards, formulas, and table rows |
+| `circle` | Hand-drawn elliptical loop around target | `#d69500` | Ideal for final results, post-its, and focal numbers |
+| `bracket` | Curved vertical bracket along left edge | `#0784ba` | Subtle emphasis for list items and table rows |
+| `marker` | Translucent highlighter sweep (`mix-blend-mode: multiply`) | `rgba(250, 204, 21, 0.42)` | Best on light slides; **avoid on dark `invert` slides** |
+| `pulse` | Rhythmic scale bump (`+6%`) + soft glow | `rgba(214, 149, 0, 0.55)` | Calls attention to cards or buttons |
+| `glow` | Soft animated `drop-shadow` halo | `#f59e0b` | Works well on `invert` slides, code blocks, and dark SVG nodes |
+
+### Interaction Rules & Pitfalls
+
+- **Transition clearance**: wait `"+00:00.200"`–`"+00:00.500"` after an incoming `sheet` or `morph` transition before revealing the first heading. Never `zoom`, `spotlight`, or `highlight` an element before its `reveal`.
+- **`morph` vs. `split-settle`**: if the outgoing transition from the previous scene is `morph`, the side photo already morphs into place — do **not** attach `split-settle` to the incoming scene's `bg-image`.
+- **Parent/child reveal rule**: content elements start `hidden` (`bg-image` starts visible). For `math-resolution`, `table`, and `svg`, reveal the parent container first, then reveal child items individually or via `stagger`. If a parent is revealed and its children have no own `reveal`, all children appear with the parent; if any child has its own `reveal`, it waits for its own timestamp.
+- **Smooth `spotlight` morphing**: two consecutive `spotlight` actions glide their cutout smoothly only when both specify the **same number of targets** (e.g. `target: s2-card-1` → `target: s2-card-2`).
 
 ## Transitions
 
 The video ignores the deck's `transition` directive and CSS animations, using its own transitions:
 
-| Kind | Motion |
-| --- | --- |
-| `sheet` | The next slide slides in over the current one like a sheet of paper, while the current one recedes. |
-| `morph` | A side photo moves and resizes into its place on the next slide. |
-| `wipe` | A blue edge sweeps across and uncovers the next slide. |
-| `dissolve` | The next slide fades in. |
-| `none` | Straight cut. |
+| Kind | Default duration | Motion |
+| --- | --- | --- |
+| `sheet` | `0.7s` | The next slide slides in over the current one like a sheet of paper, while the current one recedes. |
+| `morph` | `0.94s` | A side photo moves and resizes into its place on the next slide. |
+| `wipe` | `0.6s` | A blue edge sweeps across and uncovers the next slide. |
+| `dissolve` | `0.4s` | The next slide fades in. |
+| `none` | `0s` | Straight cut. |
 
 Without a `transition` setting, the renderer uses `morph` when at least one of the two slides has a side photo that fills its panel, and `sheet` otherwise.
 

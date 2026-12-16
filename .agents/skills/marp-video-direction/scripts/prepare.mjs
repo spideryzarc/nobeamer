@@ -11,6 +11,113 @@ import {isWithin} from './project-paths.mjs';
 const [{Marp}, {load}] = await Promise.all(['@marp-team/marp-core', 'cheerio'].map(loadPackage));
 const themeDirectory = fileURLToPath(new URL('../../../..', import.meta.url));
 const assetToken = '__MARPV_ASSETS__';
+const isRemoteOrFragment = (url) => /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(url);
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function inlineExternalSvgs($, slideSvg, slideIndex, markdownDir, project, track) {
+  const section = slideSvg.find('section[data-marpit-advanced-background="content"]').first();
+  const rootSection = section.length ? section : slideSvg.find('section').first();
+  let svgCounter = 0;
+
+  for (const node of rootSection.find('img[src]').toArray()) {
+    const img = $(node);
+    if (img.attr('alt') === 'split') continue;
+    const src = img.attr('src');
+    if (!src || isRemoteOrFragment(src)) continue;
+    const rawPath = src.split(/[?#]/)[0];
+    if (extname(rawPath).toLowerCase() !== '.svg') continue;
+
+    const svgPath = resolve(markdownDir, decodeURIComponent(rawPath));
+    track(svgPath);
+    const realSvgPath = await realpath(svgPath);
+    if (!isWithin(project, realSvgPath)) {
+      throw new Error(`SVG asset outside the project: "${src}"`);
+    }
+
+    svgCounter += 1;
+    const rawSvg = (await readFile(realSvgPath, 'utf8'))
+      .replace(/^\uFEFF/, '')
+      .replace(/<\?xml[\s\S]*?\?>/gi, '')
+      .replace(/<!DOCTYPE[\s\S]*?>/gi, '');
+    const $xml = load(rawSvg, {xmlMode: true});
+    const rootSvg = $xml('svg').first();
+    if (!rootSvg.length) continue;
+
+    const prefix = `s${slideIndex}-svg${svgCounter}-`;
+    const idMap = new Map();
+    const resourceSelector = [
+      'defs [id]',
+      'clipPath[id]',
+      'mask[id]',
+      'filter[id]',
+      'linearGradient[id]',
+      'radialGradient[id]',
+      'pattern[id]',
+      'marker[id]',
+      'symbol[id]',
+    ].join(', ');
+
+    $xml(resourceSelector).each((_, resNode) => {
+      const resEl = $xml(resNode);
+      const oldId = resEl.attr('id');
+      if (!oldId || idMap.has(oldId)) return;
+      const newId = `${prefix}${oldId}`;
+      idMap.set(oldId, newId);
+      resEl.attr('id', newId);
+    });
+
+    if (idMap.size) {
+      const replaceUrls = (value) => {
+        let updated = value;
+        for (const [oldId, newId] of idMap) {
+          updated = updated.replace(
+            new RegExp(`url\\(\\s*(['"]?)#${escapeRegex(oldId)}\\1\\s*\\)`, 'g'),
+            `url(#${newId})`,
+          );
+        }
+        return updated;
+      };
+
+      for (const elNode of $xml('*').toArray()) {
+        const el = $xml(elNode);
+        for (const [attr, val] of Object.entries(elNode.attribs ?? {})) {
+          if (typeof val !== 'string') continue;
+          if ((attr === 'href' || attr === 'xlink:href') && val.startsWith('#')) {
+            const targetId = val.slice(1);
+            if (idMap.has(targetId)) el.attr(attr, `#${idMap.get(targetId)}`);
+          } else if (val.includes('url(')) {
+            el.attr(attr, replaceUrls(val));
+          }
+        }
+      }
+      $xml('style').each((_, styleNode) => {
+        const styleEl = $xml(styleNode);
+        styleEl.text(replaceUrls(styleEl.text()));
+      });
+    }
+
+    const imgClass = img.attr('class');
+    if (imgClass) {
+      rootSvg.attr('class', [rootSvg.attr('class'), imgClass].filter(Boolean).join(' '));
+    }
+    const imgWidth = img.attr('width');
+    if (imgWidth) rootSvg.attr('width', imgWidth);
+    const imgHeight = img.attr('height');
+    if (imgHeight) rootSvg.attr('height', imgHeight);
+    const mergedStyle = [rootSvg.attr('style'), img.attr('style')].filter(Boolean).join(';');
+    if (mergedStyle) {
+      rootSvg.attr('style', mergedStyle);
+    } else if (!imgWidth && !imgHeight) {
+      rootSvg.attr('style', 'max-width:100%;height:auto;display:block;');
+    }
+    const alt = img.attr('alt');
+    if (alt && !rootSvg.attr('aria-label')) {
+      rootSvg.attr('aria-label', alt);
+    }
+    rootSvg.attr('data-svg-source', src);
+    img.replaceWith(rootSvg);
+  }
+}
 
 export async function compileDeck({markdownPath, project}, track = () => {}) {
   track(markdownPath);
@@ -40,16 +147,17 @@ export async function compileDeck({markdownPath, project}, track = () => {}) {
 
   let size;
   const slides = [];
-  $('.marpit > svg').each((idx, el) => {
+  for (const [idx, el] of $('.marpit > svg').toArray().entries()) {
     const svg = $(el);
     const [, , width, height] = (svg.attr('viewBox') ?? '').split(/\s+/).map(Number);
     if (!width || !height) throw new Error(`Slide ${idx + 1} has an invalid viewBox`);
     size ??= {width, height};
     if (width !== size.width || height !== size.height) throw new Error('All scenes must share slide dimensions');
+    await inlineExternalSvgs($, svg, idx + 1, dirname(markdown), project, track);
     const info = decomposeSlide($, svg, idx + 1);
     const panel = backgroundPanel(svg);
     slides.push({...info, panel, svg});
-  });
+  }
   if (!slides.length) throw new Error('No slides found in deck');
   return {$, css, theme, themeCss, markdown, size, slides};
 }
