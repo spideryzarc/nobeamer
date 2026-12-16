@@ -20,6 +20,7 @@ import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/700.css';
 import '@fontsource/cousine/400.css';
 import '@fontsource/cousine/700.css';
+import {browser as marpBrowser} from '@marp-team/marp-core/browser';
 import deck from './prepared.json';
 
 const wide = {x: 50, y: 50, scale: 1};
@@ -39,7 +40,7 @@ const styles = `
   .marpit > svg { display: block; width: 100%; height: 100%; }
   .marpit *, .marpit *::before, .marpit *::after { animation: none !important; transition: none !important; }
   :host([data-morph-content]) .marpit > svg > foreignObject > section { background: transparent !important; }
-  :host([data-morph-content]) section[data-marpit-advanced-background="background"] { visibility: hidden; }
+  :host([data-morph-content]) section[data-marpit-advanced-background="background"] { opacity: 0 !important; }
   [data-video-accent] { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   [data-video-paper] {
     position: relative;
@@ -69,6 +70,22 @@ function loadImage(file) {
   return imageLoads.get(file);
 }
 
+// Marp sizes these elements from a ResizeObserver, a few frames after they enter the page.
+async function autoScalingSettled(root, isActive) {
+  const scalers = [...root.querySelectorAll('[data-auto-scaling]')]
+    .filter((element) => element.getClientRects().length)
+    .map((element) => element.shadowRoot?.querySelector('marp-auto-scaling')?.shadowRoot)
+    .filter(Boolean);
+  const read = () => scalers.map((shadow) => shadow.querySelector('svg')?.getAttribute('viewBox') ?? '');
+  let previous = [];
+  for (let stable = 0; scalers.length && stable < 3 && isActive();) {
+    await new Promise(requestAnimationFrame);
+    const current = read();
+    stable = current.every((box, index) => box && box === previous[index]) ? stable + 1 : 0;
+    previous = current;
+  }
+}
+
 function typeGlyphs(element) {
   const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -76,7 +93,8 @@ function typeGlyphs(element) {
   const segmenter = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
   const glyphs = [];
   for (const node of nodes) {
-    const fragment = document.createDocumentFragment();
+    // The wrapper keeps spaces between glyphs inside Marp's auto-scaling container.
+    const fragment = document.createElement('span');
     for (const {segment} of segmenter.segment(node.textContent)) {
       if (!segment.trim()) {
         fragment.append(segment);
@@ -185,6 +203,8 @@ function Slide({scene, frame, morphContent, offset = 0}) {
   useLayoutEffect(() => {
     const root = host.current.shadowRoot ?? host.current.attachShadow({mode: 'open'});
     root.innerHTML = `<style>${withAssets(deck.stylesheet)}${styles}</style>${withAssets(scene.markup)}`;
+    // Shrinks wide code and fits `<!--fit-->` headings. It replaces <pre>, so it runs before targets are collected.
+    const marp = marpBrowser(root);
     const viewport = root.querySelector('.marpit');
     const targets = new Map([...root.querySelectorAll('[data-video-target]')].map((el) => [el.dataset.videoTarget, el]));
     const namespace = 'http://www.w3.org/2000/svg';
@@ -216,7 +236,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       ...[...root.querySelectorAll('img[src]:not([src=""])')].filter((img) => img.getClientRects().length)
         .map((img) => img.decode()),
       document.fonts.ready,
-    ]).then(() => {
+    ]).then(() => autoScalingSettled(root, () => active)).then(() => {
       if (active) {
         updateMotion.current?.(true);
         continueRender(handle);
@@ -226,6 +246,7 @@ function Slide({scene, frame, morphContent, offset = 0}) {
     });
     return () => {
       active = false;
+      marp.cleanup();
       continueRender(handle);
     };
   }, [scene, delayRender, continueRender, cancelRender]);
@@ -319,13 +340,14 @@ function Scene({scene, previous}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const wipe = previous?.transition === 'wipe';
-  const morph = previous?.transition === 'morph' && previous.panel && scene.panel &&
-    (previous.panel.image || scene.panel.image);
-  // math-verified: at 30 fps morph, wipe and dissolve use 28, 18 and 12 frames.
-  const transitionSeconds = morph ? 0.94 : wipe ? 0.6 : 0.4;
+  const morph = previous?.transition === 'morph';
+  const sheet = previous?.transition === 'sheet';
+  // math-verified: at 30 fps morph, sheet, wipe and dissolve use 28, 21, 18 and 12 frames.
+  const transitionSeconds = morph ? 0.94 : sheet ? 0.7 : wipe ? 0.6 : 0.4;
   const duration = Math.min(scene.end - scene.start, Math.round(fps * transitionSeconds));
   const transitioning = previous?.transition && frame < duration;
-  const amount = transitioning ? progress(frame, 0, Math.max(1, duration - 1), Easing.inOut(Easing.cubic)) : 1;
+  const amount = transitioning ? progress(frame, 0, Math.max(1, duration - 1),
+    sheet ? Easing.bezier(0.5, 0.05, 0.15, 1) : Easing.inOut(Easing.cubic)) : 1;
   const movingPanel = morph && transitioning;
   let outgoingStyle = cover;
   let incomingStyle = cover;
@@ -348,10 +370,15 @@ function Scene({scene, previous}) {
     outgoingOffset = (from.side === 'left' ? 26 : -26) * amount;
     incomingOffset = (to.side === 'right' ? -38 : 38) * (1 - amount);
     panel = <MovingPanel from={from} to={to} left={left} right={right} amount={amount} />;
+  } else if (sheet && transitioning) {
+    // The current page recedes while the next one slides over it, casting a shadow from its leading edge.
+    outgoingStyle = {...cover, translate: `${-22 * amount}% 0`, filter: `brightness(${1 - 0.14 * amount})`};
+    incomingStyle = {...cover, translate: `${100 * (1 - amount)}% 0`,
+      boxShadow: `-14px 0 34px rgb(35 40 38 / ${0.34 * (1 - amount)})`};
   } else if (transitioning) {
     incomingStyle = wipe
       ? {...cover, clipPath: `inset(0 ${100 * (1 - amount)}% 0 0)`}
-      : {...cover, opacity: amount, transform: `scale(${interpolate(amount, [0, 1], [1.035, 1])})`};
+      : {...cover, opacity: amount};
   }
   return <div style={{...cover, overflow: 'hidden', background: deck.ground}}>
     {panel}

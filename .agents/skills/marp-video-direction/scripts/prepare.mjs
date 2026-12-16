@@ -4,13 +4,14 @@ import {dirname, extname, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadPackage} from './dependencies.mjs';
 import {fps, readDirection} from './direction.mjs';
-import {backgroundPanel, themeEffect} from './nobeamer-motion.mjs';
+import {backgroundPanel, chooseTransition, themeEffect} from './nobeamer-motion.mjs';
 import {isWithin} from './project-paths.mjs';
 
 const [{Marp}, {load}] = await Promise.all(['@marp-team/marp-core', 'cheerio'].map(loadPackage));
 const themeDirectory = fileURLToPath(new URL('../../../..', import.meta.url));
 const assetToken = '__MARPV_ASSETS__';
 
+// Without a build directory, every input is validated and nothing is written.
 export async function prepareDeck({directionPath, project, build}, track = () => {}) {
   track(directionPath);
   const direction = readDirection(await readFile(directionPath, 'utf8'));
@@ -39,8 +40,8 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
   marp.themeSet.add(themeCss);
   const {html, css} = marp.render(await readFile(markdown, 'utf8'));
   const $ = load(html, null, false);
-  const assetsDir = resolve(build, 'public/deck-assets');
-  await mkdir(assetsDir, {recursive: true});
+  const assetsDir = build && resolve(build, 'public/deck-assets');
+  if (build) await mkdir(assetsDir, {recursive: true});
 
   const copied = new Map();
   async function copyAsset(value, from) {
@@ -53,7 +54,7 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
     if (!copied.has(source)) {
       const data = await readFile(source);
       const filename = createHash('sha256').update(data).digest('hex') + extname(source);
-      await writeFile(resolve(assetsDir, filename), data);
+      if (build) await writeFile(resolve(assetsDir, filename), data);
       copied.set(source, filename);
     }
     return copied.get(source);
@@ -125,10 +126,17 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
   }
 
   const audio = direction.narration ? await copyAsset(direction.narration, dirname(directionPath)) : null;
+  for (const [index, scene] of scenes.entries()) {
+    const next = scenes[index + 1];
+    if (next) scene.transition = chooseTransition(scene, next);
+  }
+  const summary = {scenes: scenes.length, frames: scenes.at(-1).end, deck: relative(project, markdown)};
+  if (!build) return summary;
   const manifest = resolve(build, 'src/prepared.json');
   const temporary = `${manifest}.${process.pid}.tmp`;
   const ground = themeCss.match(/--ground:\s*([^;]+);/)?.[1];
   await writeFile(temporary, JSON.stringify({fps, ...size, audio, stylesheet, ground, scenes}));
   await rename(temporary, manifest);
-  console.log(`Prepared ${scenes.length} scenes from ${relative(project, markdown)}`);
+  console.log(`Prepared ${summary.scenes} scenes from ${summary.deck}`);
+  return summary;
 }

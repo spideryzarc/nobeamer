@@ -18,7 +18,17 @@ export PATH="$deps/node_modules/.bin:$PATH"
 command -v remotion
 ```
 
+To only check recipes, add `--omit=optional` to `npm ci`. It skips Remotion and its companions. `check` uses the environment of the `remotion` command when it is on `PATH`, and otherwise looks in the directory above, so it needs no `PATH` change.
+
 To reuse an existing npm installation, add its `node_modules/.bin` directory to `PATH`. The project's `nobeamer.css` and `nb_img/` take precedence. When the skill runs from the nobeamer source checkout, it can also use that checkout's theme files. [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci/) · [Remotion packages](https://www.remotion.dev/docs/brownfield)
+
+## Check
+
+```sh
+node "$skill_dir/scripts/video.mjs" check scratch/nobeamer-video/bhaskara/bhaskara.marp.mdx
+```
+
+The command reports the first invalid tag, time, slide, selector, or missing asset, or else the number of scenes and the total length. It writes nothing. It does not show how the video looks, so use the preview for that.
 
 ## Preview
 
@@ -37,17 +47,40 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | Tag | Purpose |
 | --- | --- |
 | `Deck` | Sets the `source` deck and optional `narration`. Both paths are relative to the recipe. |
-| `Scene` | Sets the slide heading ID or numeric ID, plus absolute `start` and `end` times. Scenes are contiguous and start at zero. |
+| `Scene` | Sets the slide heading ID or numeric ID, plus a `duration` or an `end`. Scenes are contiguous and start at zero, so `start` is optional. |
 | `Target` | Associates a recipe `id` with a CSS `selector` that matches one element on the slide. |
 | `Cue` | Names a time inside the scene and adds a marker in Studio. |
 | `Reveal` | Plays the element's nobeamer preset. Supply `effect` to override it. |
 | `Accent` | Draws a temporary `underline` or `outline` around an element. |
 | `Focus`, `ResetView` | Zoom to an element or return to the original framing. |
-| `Transition` | Applies `morph`, `wipe`, or `nobeamer` at the entrance of the following scene. |
+| `Transition` | Overrides the transition into the following scene with `sheet`, `morph`, `wipe`, `dissolve`, or `none`. |
 
-Use `MM:SS.mmm` for times. Actions accept an absolute `at` time or a named cue through `on`. Use verified cue times with recorded audio. For individual calculation lines, target separate MathJax SVG groups such as `.math-resolution [data-mml-node="mtr"]`. Use local media for reproducible previews.
+Use `MM:SS.mmm` for times. Actions and cues accept a time counted from the start of the video (`00:12.500`) or, with a leading `+`, from the start of their scene (`+00:01.500`). With `duration` and `+` times, you can lengthen, insert, or remove a scene without retiming the rest:
 
-Titles type in and formulas reveal from left to right. Side-attached notes enter with the paper, text, and shadow moving together. Cards, centered notes, and calculation blocks open from the top. Lists and tables reveal from top to bottom, and code brightens on entry. Set a tag as a separate target to time its entrance independently of its card. A `morph` can move a simple photo panel as the next title appears. Complex backgrounds use the nobeamer dissolve.
+```mdx
+<Scene slide="example-slide" duration="00:05.000">
+  <Target id="detail" selector="blockquote" />
+  <Reveal target="detail" at="+00:01.000" />
+</Scene>
+```
+
+Actions also accept a named cue through `on`. Use verified cue times with recorded audio. For individual calculation lines, target separate MathJax SVG groups such as `.math-resolution [data-mml-node="mtr"]`. Use local media for reproducible previews.
+
+Titles type in and formulas reveal from left to right. Side-attached notes enter with the paper, text, and shadow moving together. Cards, centered notes, and calculation blocks open from the top. Lists and tables reveal from top to bottom, and code brightens on entry. Set a tag as a separate target to time its entrance independently of its card.
+
+## Transitions
+
+The video has its own transitions. It ignores the deck's `transition` directive, which belongs to the HTML presentation, and turns off the theme's CSS animations.
+
+| Kind | Motion |
+| --- | --- |
+| `sheet` | The next slide slides in over the current one like a sheet of paper, while the current one recedes. |
+| `morph` | A side photo moves and resizes into its place on the next slide. |
+| `wipe` | A blue edge sweeps across and uncovers the next slide. |
+| `dissolve` | The next slide fades in. |
+| `none` | Straight cut. |
+
+Without a `Transition` tag, the renderer uses `morph` when at least one of the two slides has a side photo that fills its panel, and `sheet` otherwise. Photos with a set size or `fit`, and `invert`, `accent`, `grid`, or `tiles` slides, cannot morph, so they use `sheet` even when the recipe asks for `morph`. Consecutive scenes of the same slide continue without a transition.
 
 ## Export
 

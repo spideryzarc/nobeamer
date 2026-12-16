@@ -1,18 +1,20 @@
 {
   "name": "nobeamer-video",
   "dependencies": {
+    "@marp-team/marp-core": "4.4.0",
+    "cheerio": "1.2.0",
+    "remark-mdx": "3.1.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5"
+  },
+  "optionalDependencies": {
     "@fontsource/caveat": "5.3.1",
     "@fontsource/cousine": "5.3.1",
     "@fontsource/josefin-sans": "5.3.1",
-    "@marp-team/marp-core": "4.4.0",
     "@remotion/cli": "4.0.550",
-    "cheerio": "1.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remark-mdx": "3.1.1",
-    "remark-parse": "11.0.0",
-    "remotion": "4.0.550",
-    "unified": "11.0.5"
+    "remotion": "4.0.550"
   },
   "private": true,
   "type": "module"

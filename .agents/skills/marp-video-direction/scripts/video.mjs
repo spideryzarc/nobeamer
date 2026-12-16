@@ -10,9 +10,10 @@ import {isWithin} from './project-paths.mjs';
 const scripts = fileURLToPath(new URL('.', import.meta.url));
 
 const usage = `Usage:
+  node video.mjs check scratch/nobeamer-video/<job>/<deck>.marp.mdx
   node video.mjs preview scratch/nobeamer-video/<job>/<deck>.marp.mdx [--port 3000]
   node video.mjs render scratch/nobeamer-video/<job>/<deck>.marp.mdx --output <file.mp4>
-Either mode accepts --browser-executable <path>.`;
+preview and render accept --browser-executable <path>. check needs neither Remotion nor a browser.`;
 
 async function run() {
   const {positionals: [mode, entry, extra], values} = parseArgs({
@@ -28,10 +29,13 @@ async function run() {
     console.log(usage);
     return;
   }
-  if (!['preview', 'render'].includes(mode) || !entry?.endsWith('.marp.mdx') || extra ||
-      (mode === 'render' ? !values.output || values.port : values.output)) throw new Error(usage);
-  const {cli, modules} = await getDependencies();
-  const [{prepareDeck}, {preview}] = await Promise.all([import('./prepare.mjs'), import('./preview.mjs')]);
+  if (!['check', 'preview', 'render'].includes(mode) || !entry?.endsWith('.marp.mdx') || extra ||
+      (mode === 'render' ? !values.output || values.port : values.output) ||
+      (mode === 'check' && (values.port || values['browser-executable']))) throw new Error(usage);
+  const {cli, modules} = await getDependencies({remotion: mode !== 'check'});
+  const [{prepareDeck}, {preview}, {fps}] = await Promise.all(
+    ['./prepare.mjs', './preview.mjs', './direction.mjs'].map((module) => import(module)),
+  );
 
   let browser = values['browser-executable'] ? resolve(values['browser-executable']) : null;
   if (mode === 'render' && !browser) {
@@ -54,6 +58,14 @@ async function run() {
   const directionPath = await realpath(requestedDirection);
   if (!isWithin(project, jobDir) || dirname(directionPath) !== jobDir) {
     throw new Error('Keep the video job and its direction file inside the deck project');
+  }
+
+  if (mode === 'check') {
+    const {scenes, frames, deck} = await prepareDeck({directionPath, project});
+    const seconds = frames / fps;
+    const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${(seconds % 60).toFixed(3).padStart(6, '0')}`;
+    console.log(`Valid: ${scenes} scenes, ${clock}, from ${deck}`);
+    return;
   }
 
   let output;

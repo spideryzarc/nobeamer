@@ -47,3 +47,10 @@ export function backgroundPanel(slide) {
   const bounds = side === 'left' ? [0, size] : [100 - size, 100];
   return {side, bounds, image};
 }
+
+// A movable side photo carries the eye to the next slide. Otherwise the next slide arrives as a sheet of paper.
+export function chooseTransition({slide, transition, panel}, next) {
+  if (transition === 'none' || (!transition && slide === next.slide)) return undefined;
+  if (transition && transition !== 'morph') return transition;
+  return panel && next.panel && (panel.image || next.panel.image) ? 'morph' : 'sheet';
+}

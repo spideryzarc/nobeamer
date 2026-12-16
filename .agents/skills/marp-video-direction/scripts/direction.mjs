@@ -2,6 +2,8 @@ import {loadPackage} from './dependencies.mjs';
 import {effects} from './nobeamer-motion.mjs';
 
 export const fps = 30;
+// Video transitions, independent of the deck's `transition` directive. "none" is a straight cut.
+const transitionKinds = ['sheet', 'morph', 'wipe', 'dissolve', 'none'];
 const [{unified}, {default: remarkParse}, {default: remarkMdx}] = await Promise.all(
   ['unified', 'remark-parse', 'remark-mdx'].map(loadPackage),
 );
@@ -24,13 +26,27 @@ function elements(nodes, allowed) {
   });
 }
 
-function frameAt(time) {
+function millisecondsAt(time) {
   if (!/^\d{2,}:[0-5]\d\.\d{3}$/.test(time ?? '')) {
-    throw new Error(`Invalid time "${time}". Use MM:SS.mmm.`);
+    throw new Error(`Invalid time "${time}". Use MM:SS.mmm, or +MM:SS.mmm inside a scene to count from its start.`);
   }
   const [minutes, seconds, milliseconds] = time.split(/[:.]/).map(Number);
-  // math-verified: 02:03.125 at 30 fps = 3694; 00:02.000 = 60; 00:16.000 = 480.
-  return Math.round((minutes * 60 + seconds + milliseconds / 1000) * fps);
+  return (minutes * 60 + seconds) * 1000 + milliseconds;
+}
+
+// math-verified: 02:03.125 at 30 fps = 3694; 00:02.000 = 60; 00:16.000 = 480.
+const frameAt = (milliseconds) => Math.round(milliseconds * fps / 1000);
+
+// Scene boundaries stay in milliseconds, so rounding to frames never accumulates across scenes.
+function sceneRange({slide, start, end, duration}, previousEnd) {
+  if (!slide) throw new Error('<Scene> requires a slide');
+  if (Boolean(end) === Boolean(duration)) throw new Error(`Slide "${slide}" requires exactly one of end or duration`);
+  const from = start ? millisecondsAt(start) : previousEnd;
+  const to = end ? millisecondsAt(end) : from + millisecondsAt(duration);
+  if (from !== previousEnd || frameAt(to) <= frameAt(from)) {
+    throw new Error(`Slide "${slide}" must start where the previous scene ends, from 00:00.000, and end later than it starts`);
+  }
+  return [from, to];
 }
 
 const sceneTags = {
@@ -60,14 +76,13 @@ export function readDirection(markup) {
     throw new Error('Expected one <Deck source="…marp.md">');
   }
   let previousEnd = 0;
-  const scenes = elements(deck.children, {Scene: ['slide', 'start', 'end']}).map(({props, children}) => {
+  const scenes = elements(deck.children, {Scene: ['slide', 'start', 'end', 'duration']}).map(({props, children}) => {
     const {slide} = props;
-    const start = frameAt(props.start);
-    const end = frameAt(props.end);
-    if (!slide || start !== previousEnd || end <= start) {
-      throw new Error('Scenes need a slide and contiguous, increasing time ranges starting at 00:00.000');
-    }
-    previousEnd = end;
+    const [from, to] = sceneRange(props, previousEnd);
+    const start = frameAt(from);
+    const end = frameAt(to);
+    previousEnd = to;
+    const frameIn = (time) => frameAt(time?.startsWith('+') ? from + millisecondsAt(time.slice(1)) : millisecondsAt(time));
 
     // A single plain-text-free paragraph can contain consecutive self-closing MDX tags.
     const tags = elements(children.flatMap((node) => node.type === 'paragraph' ? node.children : [node])
@@ -77,13 +92,13 @@ export function readDirection(markup) {
     const targets = named(tags, 'Target', 'selector');
     const cues = named(tags, 'Cue', 'at');
     const markers = [...cues].map(([id, time]) => {
-      const frame = frameAt(time);
+      const frame = frameIn(time);
       if (frame < start || frame >= end) throw new Error(`Cue outside slide "${slide}": ${time}`);
       return {id, frame: frame - start};
     });
     const transitions = tags.filter((node) => node.tag === 'Transition');
-    if (transitions.length > 1 || transitions.some((node) => !['nobeamer', 'wipe', 'morph'].includes(node.props.kind))) {
-      throw new Error('Use at most one transition per scene, with kind="nobeamer", "wipe" or "morph"');
+    if (transitions.length > 1 || transitions.some((node) => !transitionKinds.includes(node.props.kind))) {
+      throw new Error(`Use at most one transition per scene, with kind ${transitionKinds.join(', ')}`);
     }
 
     const actions = tags.filter(({tag}) => ['Focus', 'ResetView', 'Reveal', 'Accent'].includes(tag))
@@ -91,8 +106,8 @@ export function readDirection(markup) {
         if (Boolean(at) === Boolean(on) || (on && !cues.has(on))) {
           throw new Error(`<${tag}> requires exactly one at time or valid on cue`);
         }
-        const time = frameAt(on ? cues.get(on) : at);
-        if (time < start || time >= end) throw new Error(`<${tag}> falls outside slide "${slide}"`);
+        const time = frameIn(on ? cues.get(on) : at);
+        if (time < start || time >= end) throw new Error(`<${tag}> falls outside slide "${slide}": ${on ?? at}`);
         if (tag !== 'ResetView' && !targets.has(target)) throw new Error(`Unknown target "${target}"`);
         if (tag === 'Reveal' && !effects.includes(effect)) {
           throw new Error(`Unknown reveal effect "${effect}"`);
