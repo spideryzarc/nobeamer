@@ -29,6 +29,8 @@ Check out the compiled HTML examples included in this repository:
 - **[Theme Features Tour](https://spideryzarc.github.io/nobeamer/demo.marp.html)**
 - **[The Quadratic Formula](https://spideryzarc.github.io/nobeamer/bhaskara.marp.html)** (Applied example: Making math visual)
 
+For animated nobeamer decks, see the [Marp video direction skill](.agents/skills/marp-video-direction/SKILL.md) and its [preview and export guide](.agents/skills/marp-video-direction/references/usage.md).
+
 ## Installation & Setup
 
 > 💡 **Automated Setup with AI:** If you are using Antigravity, GitHub Copilot, Cursor, or similar tools, you can scaffold your entire presentation environment automatically by running the prompt in **[MARP_INIT.md](MARP_INIT.md)**.
