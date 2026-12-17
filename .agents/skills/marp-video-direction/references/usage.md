@@ -87,9 +87,9 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `zoom` | `target` (`str \| str[]`), `at`/`on`, `scale` (`1.45` or `auto` clamped `1.12`–`2.4`), `padding` (`48`), `duration` (`0.6`), `easing` (`smooth`) | Smoothly zooms camera onto the union bounding box of target(s), clamped inside slide bounds. |
 | `pan` | `x` (`0`–`100`), `y` (`0`–`100`), `scale` (optional, keeps current), `at`/`on`, `duration` (`0.6`), `easing` (`smooth`) | Moves camera viewport to percentage coordinates, clamped inside slide bounds. |
 | `resetView` | `at`/`on`, `duration` (`0.6`), `easing` (`smooth`) | Returns camera to wide framing (`scale: 1`). |
-| `highlight` | `target` (`str \| str[]`), `at`/`on`, `kind` (default `underline`), `color` (optional CSS), `duration` (`1.8`), `persist` (`false`), `stagger` (`0`) | Draws animated emphasis or pulses/glows element(s). |
+| `highlight` | `target` (`str \| str[]`), `at`/`on`, `kind` (default `auto`: `lift` for `card`, `underline` elsewhere), `color` (optional CSS), `duration` (`1.8`), `persist` (`false`), `stagger` (`0`) | Draws animated emphasis or brings cards forward (`lift`). |
 | `clearHighlight` | `target` (optional `str \| str[]`), `at`/`on`, `duration` (`0.3`), `stagger` (`0`) | Fades out persistent (or active) highlights; omit `target` to clear all. |
-| `spotlight` | `target` (`str \| str[]`), `at`/`on`, `dim` (`0.55`, range `0`–`0.95`), `padding` (`14`), `radius` (`12`), `softness` (`3` px blur), `duration` (`0.45`) | Dims the rest of the slide with feathered cutouts that morph smoothly across consecutive spotlights. |
+| `spotlight` | `target` (`str \| str[]`), `at`/`on`, `dim` (`0.32`, range `0`–`0.95`), `padding` (`14`), `radius` (`12`), `softness` (`3` px blur), `duration` (`0.45`) | Renders a Z-layered radial backdrop behind opaque HTML surfaces (`card`, `postit`, `alert`, `success`, `dark-block`, `quote`, `code`, `image`, or `lift`-highlighted elements) so there is no 2D cutout mask, and falls back to a soft feathered light beam for SVG parts and table rows. |
 | `clearSpotlight` | `at`/`on`, `duration` (`0.4`) | Restores full slide brightness. |
 | `transform` | `target` (`str \| str[]`), `at`/`on`, `dx` (`0`), `dy` (`0`), `scale` (`1`), `rotate` (`0` deg), `duration` (`0.5`), `easing` (`smooth`), `stagger` (`0`) | Translates, scales, or rotates element(s) cleanly alongside reveals. |
 | `resetTransform` | `target` (`str \| str[]`), `at`/`on`, `duration` (`0.5`), `easing` (`smooth`), `stagger` (`0`) | Returns element(s) to original layout position. |
@@ -128,6 +128,7 @@ Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to
 | `marker` | Translucent highlighter sweep (`mix-blend-mode: multiply`) | `rgba(250, 204, 21, 0.42)` | Best on light slides; **avoid on dark `invert` slides** |
 | `pulse` | Rhythmic scale bump (`+6%`) + soft glow | `rgba(214, 149, 0, 0.55)` | Calls attention to cards or buttons |
 | `glow` | Soft animated `drop-shadow` halo | `#f59e0b` | Works well on `invert` slides, code blocks, and dark SVG nodes |
+| `lift` | Brings target to foreground center (`1.25x`–`1.55x`) over other elements with 3D parallax `drop-shadow` + Z-layered radial backdrop | `rgb(18 28 38 / 0.42)` | Default highlight for `card` elements; automatically includes soft radial dimming (`dim: 0.25`) even without a separate `spotlight` |
 
 ### Interaction Rules & Pitfalls
 
@@ -135,6 +136,20 @@ Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to
 - **`morph` vs. `split-settle`**: if the outgoing transition from the previous scene is `morph`, the side photo already morphs into place — do **not** attach `split-settle` to the incoming scene's `bg-image`.
 - **Parent/child reveal rule**: content elements start `hidden` (`bg-image` starts visible). For `math-resolution`, `table`, and `svg`, reveal the parent container first, then reveal child items individually or via `stagger`. If a parent is revealed and its children have no own `reveal`, all children appear with the parent; if any child has its own `reveal`, it waits for its own timestamp.
 - **Smooth `spotlight` morphing**: two consecutive `spotlight` actions glide their cutout smoothly only when both specify the **same number of targets** (e.g. `target: s2-card-1` → `target: s2-card-2`).
+
+### When to use `lift` vs. `zoom`
+
+Prefer bringing cards/surfaces to the viewer (`lift`) over moving the camera (`zoom`) whenever an item is self-contained and already legible. Reserve `zoom`/`pan` for dense or connected areas that need magnification or spatial context:
+
+| Element / Goal | Recommended Emphasis |
+| --- | --- |
+| `#card` cards and `#i` / `#a` / `#s` post-its | `highlight` (`lift` default on cards, or explicit `kind: lift`) |
+| Sequential tour across 2–4 cards | `lift` (keeps camera steady; avoids `zoom` → `resetView` shake) |
+| Complex SVG diagrams / connected node | `zoom` + `spotlight` or `glow` |
+| Dense `math-resolution` / small `formula-row` step | `zoom` (`scale: auto`) |
+| Long code block, wide table, or fine image detail | `zoom` + `pan` |
+| Multi-element spatial pairing (`target: [a, b]`) | `zoom` |
+| Already-legible headline, phrase, or final number | `underline`, `circle`, `bracket`, or `marker` |
 
 ## Transitions
 

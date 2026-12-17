@@ -29,7 +29,7 @@ test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions'
   assert.ok(effects.includes('zoom-in'));
   assert.ok(effects.includes('split-settle'));
   assert.ok(effects.includes('draw'));
-  assert.deepEqual(highlightKinds, ['underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow']);
+  assert.deepEqual(highlightKinds, ['auto', 'underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow', 'lift']);
   assert.deepEqual(easings, ['smooth', 'snappy', 'spring', 'linear']);
   assert.ok(transitionKinds.includes('stage'));
   assert.ok(transitionKinds.includes('morph'));
@@ -369,6 +369,63 @@ scenes:
     assert.match(markup, /id="s1-svg1-tip"/);
     assert.match(markup, /url\(#s1-svg1-tip\)/);
     assert.match(markup, /data-el-id="s1-svg-1-link-ab"/);
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
+});
+
+test('prepareDeck resolves default highlight kind to lift on card elements and underline elsewhere', {skip: skipReason}, async () => {
+  const {inspectDeck, prepareDeck} = await import('../prepare.mjs');
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-card-hl-'));
+  try {
+    const deckFile = resolve(tempJob, 'deck.marp.md');
+    await writeFile(deckFile, `---
+marp: true
+theme: nobeamer
+---
+
+# Card Highlight Defaults
+
+> [01](#card)
+> ### Motion Card
+> Default card highlight test.
+`);
+    const manifest = await inspectDeck({markdownPath: deckFile, project: repoRoot});
+    const slide = manifest.slides[0];
+    const heading = slide.elements.find((e) => e.kind === 'heading');
+    const card = slide.elements.find((e) => e.kind === 'card');
+    assert.ok(heading && card);
+
+    const yamlFile = resolve(tempJob, 'deck.video.yaml');
+    await writeFile(yamlFile, `
+source: ./deck.marp.md
+scenes:
+  - slide: card-highlight-defaults
+    duration: "00:05.000"
+    actions:
+      - type: reveal
+        target: ${heading.id}
+        at: "+00:00.200"
+      - type: highlight
+        target: ${heading.id}
+        at: "+00:01.000"
+      - type: reveal
+        target: ${card.id}
+        at: "+00:01.800"
+      - type: highlight
+        target: ${card.id}
+        at: "+00:02.600"
+`);
+    const buildDir = resolve(tempJob, 'build');
+    await mkdir(resolve(buildDir, 'src'), {recursive: true});
+    await prepareDeck({directionPath: yamlFile, project: repoRoot, build: buildDir});
+    const prepared = JSON.parse(await readFile(resolve(buildDir, 'src/prepared.json'), 'utf8'));
+    const actions = prepared.scenes[0].actions.filter((a) => a.type === 'highlight');
+    assert.equal(actions.length, 2);
+    assert.equal(actions[0].target, heading.id);
+    assert.equal(actions[0].kind, 'underline');
+    assert.equal(actions[1].target, card.id);
+    assert.equal(actions[1].kind, 'lift');
   } finally {
     await rm(tempJob, {recursive: true, force: true});
   }

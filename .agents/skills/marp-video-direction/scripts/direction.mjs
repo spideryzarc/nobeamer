@@ -228,7 +228,7 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
     }
     case 'highlight': {
       const targets = normalizeTargetList(action.target, context);
-      const kind = action.kind ?? 'underline';
+      const kind = action.kind ?? 'auto';
       if (!highlightKinds.includes(kind)) {
         throw new Error(`${context}: unknown highlight kind "${kind}"`);
       }
@@ -257,7 +257,7 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
     }
     case 'spotlight': {
       const targets = normalizeTargetList(action.target, context);
-      const dim = action.dim ?? 0.55;
+      const dim = action.dim ?? 0.32;
       assertFiniteNumber(dim, 'dim', context, {exclusiveMin: 0, max: 0.95});
       const padding = action.padding ?? 14;
       assertFiniteNumber(padding, 'padding', context, {min: 0});

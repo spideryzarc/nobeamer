@@ -94,6 +94,15 @@ const styles = `
     transform-box: fill-box;
     transform-origin: center;
   }
+  .marpit > svg > foreignObject > section { position: relative; }
+  [data-video-backdrop] {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9000;
+    opacity: 0;
+    visibility: hidden;
+  }
 `;
 
 const imageLoads = new Map();
@@ -439,6 +448,10 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
     const blurId = `spotlight-blur-${scene.start}`;
     const blurFilter = document.createElementNS(svgNs, 'filter');
     blurFilter.setAttribute('id', blurId);
+    blurFilter.setAttribute('x', '-30%');
+    blurFilter.setAttribute('y', '-30%');
+    blurFilter.setAttribute('width', '160%');
+    blurFilter.setAttribute('height', '160%');
     const blurEffect = document.createElementNS(svgNs, 'feGaussianBlur');
     blurEffect.setAttribute('stdDeviation', '3');
     blurFilter.append(blurEffect);
@@ -561,9 +574,28 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
     const bgSide = bgSection?.getAttribute('data-marpit-advanced-background-split');
     const isSpecialBg = Boolean(contentSection?.matches('.invert, .accent, .grid, .tiles'));
 
+    let backdrop = null;
+    if (contentSection) {
+      backdrop = document.createElement('div');
+      backdrop.setAttribute('data-video-backdrop', '');
+      contentSection.append(backdrop);
+    }
+
+    const origPositions = new Map();
+    for (const [id, el] of targets) {
+      if (!(el instanceof SVGElement)) {
+        origPositions.set(id, {
+          inline: el.style.position,
+          isStatic: getComputedStyle(el).position === 'static',
+        });
+      }
+    }
+
     layer.current = {
-      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel: new Map(), splitMeta, drawMeta,
+      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
+      travel: new Map(), splitMeta, drawMeta, restBoxes: new Map(),
       contentSection, bgSection, bgContainer, bgSide, isSpecialBg,
+      backdrop, origPositions,
     };
 
     const handle = delayRender(`Loading slide "${scene.slide}"`);
@@ -592,11 +624,16 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
 
   function applyMotion(refresh = false) {
     const {
-      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel, splitMeta, drawMeta,
+      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
+      travel, splitMeta, drawMeta, restBoxes,
       contentSection, bgSection, bgContainer, bgSide, isSpecialBg,
+      backdrop, origPositions,
     } = layer.current;
     const elementMeta = new Map((scene.elements ?? []).map((entry) => [entry.id, entry]));
     const revealedIds = new Set(scene.actions.filter((a) => a.type === 'reveal').map((a) => a.target));
+    const elevatableKinds = new Set(['card', 'postit', 'alert', 'success', 'dark-block', 'quote', 'code', 'image']);
+    const liftedIds = new Set();
+    let liftBackdropDim = 0;
 
     const clearHighlights = scene.actions.filter((a) => a.type === 'clearHighlight');
     const highlightEnvelopes = new Map();
@@ -713,27 +750,77 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         };
       }, {dx: 0, dy: 0, scale: 1, rotate: 0});
 
-      // Accumulate pulse / glow highlights on this element
+      // Accumulate pulse / glow / lift highlights on this element
       let pulseScale = 1;
-      let glowFilter = '';
+      let liftTx = 0;
+      let liftTy = 0;
+      let liftRotX = 0;
+      let liftRotY = 0;
+      let isLifted = false;
+      const highlightFilters = [];
       for (const action of scene.actions) {
         if (action.type !== 'highlight' || action.target !== id) continue;
-        if (!['pulse', 'glow'].includes(action.kind)) continue;
+        if (!['pulse', 'glow', 'lift'].includes(action.kind)) continue;
         const env = highlightEnvelopes.get(action);
         if (!env) continue;
         if (action.kind === 'pulse') {
           const wave = Math.sin((env.elapsed / fps) * Math.PI * 3.5);
           pulseScale *= 1 + 0.06 * Math.abs(wave) * env.opacity;
           const color = action.color ?? 'rgba(214, 149, 0, 0.55)';
-          glowFilter = `drop-shadow(0 0 ${10 * env.opacity}px ${color})`;
+          highlightFilters.push(`drop-shadow(0 0 ${10 * env.opacity}px ${color})`);
+        } else if (action.kind === 'lift') {
+          if (refresh || !restBoxes.has(id)) {
+            const prevContentTx = contentSection?.style.translate ?? '';
+            const prevTx = element.style.translate;
+            const prevScale = element.style.scale;
+            const prevTransform = element.style.transform;
+            if (contentSection) contentSection.style.translate = '';
+            element.style.translate = '';
+            element.style.scale = '';
+            element.style.transform = '';
+            restBoxes.set(id, measure(element, viewport));
+            if (contentSection) contentSection.style.translate = prevContentTx;
+            element.style.translate = prevTx;
+            element.style.scale = prevScale;
+            element.style.transform = prevTransform;
+          }
+          const elev = env.trace * env.opacity;
+          if (elev > 0.001) {
+            isLifted = true;
+            liftedIds.add(id);
+            if (contentSection?.contains(element)) {
+              liftBackdropDim = Math.max(liftBackdropDim, 0.25 * elev);
+            }
+            const W = viewport.clientWidth || deck.width;
+            const H = viewport.clientHeight || deck.height;
+            const box = restBoxes.get(id);
+            const targetScale = Math.min(
+              1.55,
+              Math.max(1.25, Math.min((W - 140) / Math.max(1, box.w), (H - 140) / Math.max(1, box.h))),
+            );
+            pulseScale *= interpolate(elev, [0, 1], [1, targetScale]);
+            liftTx += (W / 2 - (box.x + box.w / 2)) * 0.9 * elev;
+            liftTy += (H / 2 - (box.y + box.h / 2)) * 0.9 * elev;
+            const wave = Math.sin((env.elapsed / fps) * Math.PI * 1.4);
+            liftRotX += 2.5 * elev;
+            liftRotY += 2.2 * wave * elev;
+            const sx = (18 - 10 * wave) * elev;
+            const sy = (38 + 8 * elev) * elev;
+            const blur = 22 + 34 * elev;
+            const alpha = 0.42 * elev;
+            highlightFilters.push(
+              `drop-shadow(${sx.toFixed(1)}px ${sy.toFixed(1)}px ${blur.toFixed(1)}px rgb(18 28 38 / ${alpha.toFixed(3)}))`,
+              `drop-shadow(0 ${(10 * elev).toFixed(1)}px ${(18 * elev).toFixed(1)}px rgb(15 23 42 / ${(0.22 * elev).toFixed(3)}))`,
+            );
+          }
         } else {
           const color = action.color ?? '#f59e0b';
-          glowFilter = `drop-shadow(0 0 ${14 * env.opacity}px ${color})`;
+          highlightFilters.push(`drop-shadow(0 0 ${14 * env.opacity}px ${color})`);
         }
       }
 
-      const totalTx = revealState.tx + pose.dx;
-      const totalTy = revealState.ty + pose.dy;
+      const totalTx = revealState.tx + pose.dx + liftTx;
+      const totalTy = revealState.ty + pose.dy + liftTy;
       const totalScale = revealState.scale * pose.scale * pulseScale;
       const totalRotateZ = revealState.rotateZ + pose.rotate;
 
@@ -742,18 +829,22 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       element.style.clipPath = revealState.clipPath;
       element.style.translate = (totalTx || totalTy) ? `${totalTx}px ${totalTy}px` : '';
       element.style.scale = totalScale !== 1 ? String(totalScale) : '';
+      element.style.zIndex = isLifted ? '9998' : '';
 
       const transformParts = [];
       if (revealState.rotateX) {
         element.style.transformOrigin = 'top center';
         transformParts.push(`perspective(900px) rotateX(${revealState.rotateX}deg)`);
+      } else if (liftRotX || liftRotY) {
+        element.style.transformOrigin = 'center';
+        transformParts.push(`perspective(900px) rotateX(${liftRotX.toFixed(2)}deg) rotateY(${liftRotY.toFixed(2)}deg)`);
       } else {
         element.style.transformOrigin = '';
       }
       if (totalRotateZ) transformParts.push(`rotate(${totalRotateZ}deg)`);
       element.style.transform = transformParts.join(' ');
 
-      element.style.filter = [revealState.filter, glowFilter].filter(Boolean).join(' ');
+      element.style.filter = [revealState.filter, ...highlightFilters].filter(Boolean).join(' ');
     }
 
     // 2. Overlay SVG highlights (underline, outline, circle, bracket, marker)
@@ -763,7 +854,9 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       drawOverlayHighlight(node, measure(targetEl, viewport), action, highlightEnvelopes.get(action));
     }
 
-    // 3. Smoothly morphing Spotlight dim mask
+    // 3. Real Z-layered backdrop for elevatable surfaces; soft light beam fallback otherwise
+    const W = viewport.clientWidth || deck.width;
+    const H = viewport.clientHeight || deck.height;
     const spotState = scene.actions.reduce((acc, action) => {
       if (frame < action.frame || !['spotlight', 'clearSpotlight'].includes(action.type)) return acc;
       const t = progress(frame, action.frame, Math.round(fps * action.duration), Easing.inOut(Easing.cubic));
@@ -784,6 +877,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         return {
           dim: interpolate(t, [0, 1], [acc.dim, action.dim]),
           boxes,
+          targets: action.targets,
           padding: canMorph ? interpolate(t, [0, 1], [acc.padding, action.padding]) : action.padding,
           radius: canMorph ? interpolate(t, [0, 1], [acc.radius, action.radius]) : action.radius,
           softness: canMorph ? interpolate(t, [0, 1], [acc.softness, action.softness ?? 3]) : (action.softness ?? 3),
@@ -793,28 +887,82 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         ...acc,
         dim: interpolate(t, [0, 1], [acc.dim, 0]),
       };
-    }, {dim: 0, boxes: [], padding: 14, radius: 12, softness: 3});
+    }, {dim: 0, boxes: [], targets: [], padding: 14, radius: 12, softness: 3});
 
-    spotlightRect.style.opacity = String(spotState.dim);
-    blurEffect.setAttribute('stdDeviation', String(spotState.softness));
+    const useLayerBackdrop = Boolean(
+      backdrop &&
+      spotState.dim > 0.001 &&
+      spotState.targets.length > 0 &&
+      spotState.targets.every((id) => {
+        const el = targets.get(id);
+        if (!el || el instanceof SVGElement || !contentSection?.contains(el)) return false;
+        const kind = elementMeta.get(id)?.kind;
+        return liftedIds.has(id) || elevatableKinds.has(kind);
+      }),
+    );
+
+    const elevatedSpotIds = useLayerBackdrop ? new Set(spotState.targets) : new Set();
+    for (const [id, el] of targets) {
+      if (el instanceof SVGElement) continue;
+      const lifted = liftedIds.has(id);
+      const spotElevated = elevatedSpotIds.has(id);
+      const posInfo = origPositions.get(id);
+      if (lifted || spotElevated) {
+        el.style.zIndex = lifted ? '9998' : '9500';
+        if (posInfo?.isStatic) el.style.position = 'relative';
+      } else {
+        el.style.zIndex = '';
+        if (posInfo) el.style.position = posInfo.inline;
+      }
+    }
+
+    const standaloneLiftBackdrop = Boolean(
+      backdrop && !useLayerBackdrop && spotState.dim <= 0.001 && liftBackdropDim > 0.001,
+    );
+
     while (maskGroup.firstChild) maskGroup.firstChild.remove();
-    if (spotState.dim > 0) {
-      for (const {x, y, w, h} of spotState.boxes) {
-        const cutout = document.createElementNS(svgNs, 'rect');
-        cutout.setAttribute('x', String(x - spotState.padding));
-        cutout.setAttribute('y', String(y - spotState.padding));
-        cutout.setAttribute('width', String(Math.max(0, w + 2 * spotState.padding)));
-        cutout.setAttribute('height', String(Math.max(0, h + 2 * spotState.padding)));
-        cutout.setAttribute('rx', String(spotState.radius));
-        cutout.setAttribute('ry', String(spotState.radius));
-        cutout.setAttribute('fill', 'black');
-        maskGroup.append(cutout);
+    if (useLayerBackdrop || standaloneLiftBackdrop) {
+      spotlightRect.style.opacity = '0';
+      const focalBoxes = (useLayerBackdrop && spotState.boxes.length)
+        ? spotState.boxes
+        : [...liftedIds].map((id) => targets.get(id)).filter(Boolean).map((el) => measure(el, viewport));
+      let cx = W / 2;
+      let cy = H / 2;
+      if (focalBoxes.length) {
+        const minX = Math.min(...focalBoxes.map((b) => b.x));
+        const minY = Math.min(...focalBoxes.map((b) => b.y));
+        const maxX = Math.max(...focalBoxes.map((b) => b.x + b.w));
+        const maxY = Math.max(...focalBoxes.map((b) => b.y + b.h));
+        cx = (minX + maxX) / 2;
+        cy = (minY + maxY) / 2;
+      }
+      const effectiveDim = useLayerBackdrop ? Math.max(spotState.dim, liftBackdropDim) : liftBackdropDim;
+      backdrop.style.visibility = 'visible';
+      backdrop.style.opacity = String(effectiveDim);
+      backdrop.style.background = `radial-gradient(circle at ${cx.toFixed(1)}px ${cy.toFixed(1)}px, rgb(18 24 32 / 0.55) 0%, rgb(15 20 28 / 0.88) 65%, rgb(12 16 24 / 1) 100%)`;
+    } else {
+      if (backdrop) {
+        backdrop.style.visibility = 'hidden';
+        backdrop.style.opacity = '0';
+      }
+      spotlightRect.style.opacity = String(spotState.dim);
+      blurEffect.setAttribute('stdDeviation', String(Math.max(12, spotState.softness * 3.5)));
+      if (spotState.dim > 0) {
+        for (const {x, y, w, h} of spotState.boxes) {
+          const cutout = document.createElementNS(svgNs, 'rect');
+          cutout.setAttribute('x', String(x - spotState.padding));
+          cutout.setAttribute('y', String(y - spotState.padding));
+          cutout.setAttribute('width', String(Math.max(0, w + 2 * spotState.padding)));
+          cutout.setAttribute('height', String(Math.max(0, h + 2 * spotState.padding)));
+          cutout.setAttribute('rx', String(spotState.radius));
+          cutout.setAttribute('ry', String(spotState.radius));
+          cutout.setAttribute('fill', 'black');
+          maskGroup.append(cutout);
+        }
       }
     }
 
     // 4. Clamped Cinema Camera (zoom / pan / resetView)
-    const W = viewport.clientWidth || deck.width;
-    const H = viewport.clientHeight || deck.height;
     const camera = scene.actions.reduce((pose, action) => {
       if (frame < action.frame || !['zoom', 'pan', 'resetView'].includes(action.type)) return pose;
       let end = widePose;

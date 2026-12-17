@@ -272,11 +272,16 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       if (style?.includes('url(')) element.attr('style', await linkCss(style, dirname(markdown), assets));
     }
 
-    const actions = scene.actions.map((action) => (
-      action.type === 'reveal' && action.effect === 'auto'
-        ? {...action, effect: elementMap.get(action.target).defaultEffect}
-        : action
-    ));
+    const actions = scene.actions.map((action) => {
+      if (action.type === 'reveal' && action.effect === 'auto') {
+        return {...action, effect: elementMap.get(action.target).defaultEffect};
+      }
+      if (action.type === 'highlight' && action.kind === 'auto') {
+        const targetKind = elementMap.get(action.target)?.kind;
+        return {...action, kind: targetKind === 'card' ? 'lift' : 'underline'};
+      }
+      return action;
+    });
 
     scenes.push({
       start: scene.start,
