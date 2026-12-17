@@ -73,7 +73,7 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `scenes[].slide` | Marp heading ID or numeric slide ID. |
 | `scenes[].duration` / `end` | Required (mutually exclusive). Scenes are contiguous from `"00:00.000"`, so `start` is optional. |
 | `scenes[].initialVisibility` | `hidden` (default: content starts hidden) or `visible`. |
-| `scenes[].transition` | Optional outgoing transition: `sheet`, `morph`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`. |
+| `scenes[].transition` | Optional outgoing transition: `stage`, `morph`, `sheet`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`. |
 | `scenes[].cues` | Optional map `cueId: "MM:SS.mmm"` (or `"+MM:SS.mmm"`), adding markers in Studio. |
 | `scenes[].customTargets` | Optional escape-hatch map `customId: "CSS selector"` for sub-elements not in `elements.yaml`. |
 | `scenes[].actions` | List of timeline actions. |
@@ -113,7 +113,7 @@ Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to
 | `paper-open` | Hinges open from top edge (`perspective(900px) rotateX(-72deg → 0)`) | `0.58s` | `smooth` | `#card` index cards, centered post-its (`#-c`), `.math-resolution` |
 | `unroll` | Unclips top-to-bottom while settling `-12px → 0` | `0.52s` | `smooth` | `list` containers, `table` containers |
 | `power` | Unclips top-to-bottom while brightening `0.35 → 1` | `0.66s` | `smooth` | `code` / `.code-scroll` blocks, `#d` dark blocks |
-| `split-settle` | Starts `bg-image` visible at `100%` full-screen (`scale: 1.04`) and closes to its Marp left/right split | `0.9s` | `snappy` | Cover or post-`sheet`/`wipe`/`dissolve` split `bg-image` panels |
+| `split-settle` | Starts `bg-image` visible at `100%` full-screen (`scale: 1.04`) and closes to its Marp left/right split | `0.9s` | `snappy` | Cover or post-`stage`/`sheet`/`wipe`/`dissolve` split `bg-image` panels |
 
 `easing` options: `smooth` (cubic in-out), `snappy` (fast-out ease), `spring` (Remotion spring physics), and `linear`.
 
@@ -131,7 +131,7 @@ Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to
 
 ### Interaction Rules & Pitfalls
 
-- **Transition clearance**: wait `"+00:00.200"`–`"+00:00.500"` after an incoming `sheet` or `morph` transition before revealing the first heading. Never `zoom`, `spotlight`, or `highlight` an element before its `reveal`.
+- **Transition clearance**: wait `"+00:00.350"`–`"+00:00.600"` after an incoming `stage` or `morph` transition (or `"+00:00.200"`–`"+00:00.400"` after `sheet`) before revealing the first heading. Never `zoom`, `spotlight`, or `highlight` an element before its `reveal`.
 - **`morph` vs. `split-settle`**: if the outgoing transition from the previous scene is `morph`, the side photo already morphs into place — do **not** attach `split-settle` to the incoming scene's `bg-image`.
 - **Parent/child reveal rule**: content elements start `hidden` (`bg-image` starts visible). For `math-resolution`, `table`, and `svg`, reveal the parent container first, then reveal child items individually or via `stagger`. If a parent is revealed and its children have no own `reveal`, all children appear with the parent; if any child has its own `reveal`, it waits for its own timestamp.
 - **Smooth `spotlight` morphing**: two consecutive `spotlight` actions glide their cutout smoothly only when both specify the **same number of targets** (e.g. `target: s2-card-1` → `target: s2-card-2`).
@@ -142,13 +142,14 @@ The video ignores the deck's `transition` directive and CSS animations, using it
 
 | Kind | Default duration | Motion |
 | --- | --- | --- |
+| `stage` | `1.1s` | Keeps the workspace `--ground` gradient stationary while side photos and content glide smoothly off and new elements enter on the same surface. |
+| `morph` | `1.1s` | A side photo moves and resizes smoothly into its place on the next slide. |
 | `sheet` | `0.7s` | The next slide slides in over the current one like a sheet of paper, while the current one recedes. |
-| `morph` | `0.94s` | A side photo moves and resizes into its place on the next slide. |
 | `wipe` | `0.6s` | A blue edge sweeps across and uncovers the next slide. |
 | `dissolve` | `0.4s` | The next slide fades in. |
 | `none` | `0s` | Straight cut. |
 
-Without a `transition` setting, the renderer uses `morph` when at least one of the two slides has a side photo that fills its panel, and `sheet` otherwise.
+Without a `transition` setting, the renderer uses `morph` when both slides have a side photo that fills its panel, and `stage` otherwise.
 
 ## Export (Explicit request only)
 

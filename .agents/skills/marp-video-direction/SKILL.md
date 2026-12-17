@@ -22,8 +22,8 @@ scenes:
   - slide: cover-slide
     duration: "00:04.500"
     transition:
-      kind: sheet
-      duration: 0.7
+      kind: stage
+      duration: 1.1
     actions:
       - type: reveal
         target: s1-bg-1
@@ -100,13 +100,13 @@ scenes:
 - **Emphasis (`highlight`, `clearHighlight`)**: `kind` accepts `underline`, `outline`, `circle`, `bracket`, `marker`, `pulse`, `glow`, with optional `color`, `duration`, `persist` (`true`/`false`), and `stagger`.
 - **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `softness`, `duration`) around `target` IDs.
 - **Element motion (`transform`, `resetTransform`)**: animates `dx`, `dy`, `scale`, `rotate`, `duration`, and `easing` on elements cleanly alongside reveals.
-- **Transitions (`transition`)**: optional per outgoing scene (`sheet`, `morph`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`). Without one, the renderer picks `morph` when a side photo moves between slides and `sheet` otherwise.
+- **Transitions (`transition`)**: optional per outgoing scene (`stage`, `morph`, `sheet`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`). Without one, the renderer picks `morph` when both slides have a movable side photo and `stage` otherwise (keeping `--ground` stationary while side photos and content glide smoothly off and on).
 
 ## Choreography & Pacing
 
-- **Rhythm**: follow an **establish → focus → emphasize → release** cycle per beat. Leave `"+00:00.200"`–`"+00:00.500"` after an incoming `sheet`/`morph` transition before revealing the first heading so content does not enter unseen beneath the transition. Never `zoom`, `spotlight`, or `highlight` an element before it has been revealed.
+- **Rhythm**: follow an **establish → focus → emphasize → release** cycle per beat. Leave `"+00:00.350"`–`"+00:00.600"` after an incoming `stage`/`morph` transition (or `"+00:00.200"`–`"+00:00.400"` after `sheet`) before revealing the first heading so content enters cleanly as the previous slide clears. Never `zoom`, `spotlight`, or `highlight` an element before it has been revealed.
 - **Containers and children**: for `math-resolution`, `table`, and `svg` diagrams with animated children, reveal the parent container first (`paper-open` / `unroll` / short `fade`), then reveal children individually or with `stagger` (`0.4s`–`1.2s`). If a parent is revealed and its children have no `reveal` of their own, they appear with it; if children have their own `reveal`, they wait for their timestamps.
-- **Recommended pairings**: use `split-settle` on cover or post-`sheet`/`wipe`/`dissolve` split `bg-image` panels (`s1-bg-1`) so the photo opens full-screen before closing into its side split; `type` on headings; `write` on handwritten Caveat subtitles (`section.lead h2` — letter-by-letter across wrapped lines, no caret) and MathJax formulas/rows; `draw` on SVG connectors/arrows; `pop` with `spring` on SVG nodes and `card-tag`s; `paper-open` or `from-left`/`from-right` with `snappy`/`spring` on cards/post-its; `unroll` + `rise` on lists/tables; `power` on code blocks; `drop` with `spring` for punchy callouts; `zoom-in` for focused blocks.
+- **Recommended pairings**: use `split-settle` on cover or post-`stage`/`sheet`/`wipe`/`dissolve` split `bg-image` panels (`s1-bg-1`) so the photo opens full-screen before closing into its side split; `type` on headings; `write` on handwritten Caveat subtitles (`section.lead h2` — letter-by-letter across wrapped lines, no caret) and MathJax formulas/rows; `draw` on SVG connectors/arrows; `pop` with `spring` on SVG nodes and `card-tag`s; `paper-open` or `from-left`/`from-right` with `snappy`/`spring` on cards/post-its; `unroll` + `rise` on lists/tables; `power` on code blocks; `drop` with `spring` for punchy callouts; `zoom-in` for focused blocks.
 - **Avoid these pitfalls**:
   - **No `split-settle` after `morph`**: if the previous scene used `transition: morph`, the side photo already morphs into place — do not put `split-settle` on the incoming `bg-image`.
   - **Dark `invert` slides**: `highlight: marker` uses `mix-blend-mode: multiply` and disappears on dark backgrounds; use `glow`, `outline`, `circle`, or `bracket` with light colors (`#fde047`, `#38bdf8`).

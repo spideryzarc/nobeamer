@@ -6,11 +6,12 @@ export const highlightKinds = ['underline', 'outline', 'circle', 'bracket', 'mar
 
 export const easings = ['smooth', 'snappy', 'spring', 'linear'];
 
-export const transitionKinds = ['sheet', 'morph', 'wipe', 'dissolve', 'none'];
+export const transitionKinds = ['stage', 'morph', 'sheet', 'wipe', 'dissolve', 'none'];
 
-// math-verified: at 30 fps morph, sheet, wipe and dissolve use 28, 21, 18 and 12 frames.
+// math-verified: at 30 fps stage, morph, sheet, wipe and dissolve use 33, 33, 21, 18 and 12 frames.
 export const defaultTransitionSeconds = {
-  morph: 0.94,
+  stage: 1.1,
+  morph: 1.1,
   sheet: 0.7,
   wipe: 0.6,
   dissolve: 0.4,
@@ -72,13 +73,16 @@ function normalizeTransition(transition) {
   return {kind: transition.kind, duration: transition.duration};
 }
 
-// A movable side photo carries the eye to the next slide. Otherwise the next slide arrives as a sheet of paper.
+// A movable side photo carries the eye between two photo slides; otherwise keep the workspace stationary with stage.
 export function chooseTransition({slide, transition, panel}, next) {
   const {kind, duration} = normalizeTransition(transition);
   if (kind === 'none' || (!kind && slide === next.slide)) return undefined;
   if (kind && kind !== 'morph') {
     return {kind, duration: duration ?? defaultTransitionSeconds[kind]};
   }
-  const resolvedKind = panel && next.panel && (panel.image || next.panel.image) ? 'morph' : 'sheet';
+  const canMorph = kind === 'morph'
+    ? Boolean(panel && next.panel && (panel.image || next.panel.image))
+    : Boolean(panel?.image && next.panel?.image);
+  const resolvedKind = canMorph ? 'morph' : 'stage';
   return {kind: resolvedKind, duration: duration ?? defaultTransitionSeconds[resolvedKind]};
 }

@@ -70,6 +70,8 @@ const styles = `
   .marpit *, .marpit *::before, .marpit *::after { animation: none !important; transition: none !important; }
   :host([data-morph-content]) .marpit > svg > foreignObject > section { background: transparent !important; }
   :host([data-morph-content]) section[data-marpit-advanced-background="background"] { opacity: 0 !important; }
+  :host([data-stage-content]) .marpit > svg > foreignObject > section:not(.invert):not(.accent):not(.grid):not(.tiles) { background: transparent !important; }
+  :host([data-stage-content]) section[data-marpit-advanced-background="background"]:not(.invert):not(.accent):not(.grid):not(.tiles) { background: transparent !important; }
   [data-video-overlay] {
     position: absolute;
     inset: 0;
@@ -395,7 +397,7 @@ function drawOverlayHighlight(node, box, action, envelope) {
 }
 
 // math-verified: at 30 fps the lateral entrance and paper opening use 20 and 17 frames.
-function Slide({scene, frame, morphContent, offset = 0}) {
+function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0, stageEnter = 1, offset = 0}) {
   const host = useRef(null);
   const layer = useRef(null);
   const updateMotion = useRef(null);
@@ -553,8 +555,15 @@ function Slide({scene, frame, morphContent, offset = 0}) {
       });
     }
 
+    const contentSection = root.querySelector('section[data-marpit-advanced-background="content"]') ?? root.querySelector('section');
+    const bgSection = root.querySelector('section[data-marpit-advanced-background="background"]');
+    const bgContainer = bgSection?.querySelector('div[data-marpit-advanced-background-container]');
+    const bgSide = bgSection?.getAttribute('data-marpit-advanced-background-split');
+    const isSpecialBg = Boolean(contentSection?.matches('.invert, .accent, .grid, .tiles'));
+
     layer.current = {
       viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel: new Map(), splitMeta, drawMeta,
+      contentSection, bgSection, bgContainer, bgSide, isSpecialBg,
     };
 
     const handle = delayRender(`Loading slide "${scene.slide}"`);
@@ -582,7 +591,10 @@ function Slide({scene, frame, morphContent, offset = 0}) {
   }, [scene, delayRender, continueRender, cancelRender]);
 
   function applyMotion(refresh = false) {
-    const {viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel, splitMeta, drawMeta} = layer.current;
+    const {
+      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs, travel, splitMeta, drawMeta,
+      contentSection, bgSection, bgContainer, bgSide, isSpecialBg,
+    } = layer.current;
     const elementMeta = new Map((scene.elements ?? []).map((entry) => [entry.id, entry]));
     const revealedIds = new Set(scene.actions.filter((a) => a.type === 'reveal').map((a) => a.target));
 
@@ -834,6 +846,59 @@ function Slide({scene, frame, morphContent, offset = 0}) {
 
     viewport.style.transformOrigin = '0 0';
     viewport.style.transform = `translate(${camera.tx}px, ${camera.ty}px) scale(${camera.scale})`;
+
+    // 5. Fixed-workspace stage transition (elements & side photo glide while --ground stays fixed)
+    const hasSplitSettle = scene.actions.some((a) => a.type === 'reveal' && a.effect === 'split-settle');
+    if (stageExit > 0) {
+      if (bgContainer && bgSide) {
+        bgContainer.style.translate = `${(bgSide === 'right' ? 100 : -100) * stageExit}% 0`;
+        bgContainer.style.opacity = String(1 - 0.35 * stageExit);
+      } else if (bgSection) {
+        bgSection.style.opacity = String(1 - stageExit);
+      }
+      if (contentSection) {
+        if (!isSpecialBg) {
+          const dx = bgSide === 'left' ? 56 * stageExit : bgSide === 'right' ? -56 * stageExit : -48 * stageExit;
+          contentSection.style.translate = `${dx}px 0`;
+        } else {
+          contentSection.style.translate = '';
+        }
+        contentSection.style.opacity = String(1 - stageExit);
+      }
+    } else if (stageEnter < 1) {
+      if (bgContainer && bgSide) {
+        if (hasSplitSettle) {
+          bgContainer.style.translate = '';
+          bgContainer.style.opacity = String(stageEnter);
+        } else {
+          bgContainer.style.translate = `${(bgSide === 'right' ? 100 : -100) * (1 - stageEnter)}% 0`;
+          bgContainer.style.opacity = String(0.35 + 0.65 * stageEnter);
+        }
+      } else if (bgSection) {
+        bgSection.style.opacity = String(stageEnter);
+      }
+      if (contentSection) {
+        if (!isSpecialBg) {
+          const dx = bgSide === 'right' ? -40 * (1 - stageEnter) : 40 * (1 - stageEnter);
+          contentSection.style.translate = `${dx}px 0`;
+        } else {
+          contentSection.style.translate = '';
+        }
+        contentSection.style.opacity = String(stageEnter);
+      }
+    } else {
+      if (contentSection) {
+        contentSection.style.translate = '';
+        contentSection.style.opacity = '';
+      }
+      if (bgContainer) {
+        bgContainer.style.translate = '';
+        bgContainer.style.opacity = '';
+      }
+      if (bgSection) {
+        bgSection.style.opacity = '';
+      }
+    }
   }
 
   useLayoutEffect(() => {
@@ -841,7 +906,9 @@ function Slide({scene, frame, morphContent, offset = 0}) {
     applyMotion();
   });
 
-  return <div ref={host} data-slide={scene.slide} data-morph-content={morphContent ? '' : undefined}
+  return <div ref={host} data-slide={scene.slide}
+    data-morph-content={morphContent ? '' : undefined}
+    data-stage-content={stageContent ? '' : undefined}
     style={offset ? {...cover, translate: `${offset}px 0`} : cover} />;
 }
 
@@ -872,23 +939,30 @@ function Scene({scene, previous}) {
   const {fps} = useVideoConfig();
   const transition = previous?.transition;
   const kind = typeof transition === 'string' ? transition : transition?.kind;
+  const stage = kind === 'stage';
   const wipe = kind === 'wipe';
   const morph = kind === 'morph';
   const sheet = kind === 'sheet';
-  // math-verified: at 30 fps morph, sheet, wipe and dissolve use 28, 21, 18 and 12 frames.
-  const defaultSeconds = morph ? 0.94 : sheet ? 0.7 : wipe ? 0.6 : 0.4;
+  // math-verified: at 30 fps stage, morph, sheet, wipe and dissolve use 33, 33, 21, 18 and 12 frames.
+  const defaultSeconds = (stage || morph) ? 1.1 : sheet ? 0.7 : wipe ? 0.6 : 0.4;
   const transitionSeconds = typeof transition === 'object' && transition?.duration ? transition.duration : defaultSeconds;
   const duration = Math.min(scene.end - scene.start, Math.round(fps * transitionSeconds));
   const transitioning = Boolean(kind) && frame < duration;
   const amount = transitioning ? progress(frame, 0, Math.max(1, duration - 1),
     sheet ? Easing.bezier(0.5, 0.05, 0.15, 1) : Easing.inOut(Easing.cubic)) : 1;
   const movingPanel = morph && transitioning;
+  const staging = stage && transitioning;
   let outgoingStyle = cover;
   let incomingStyle = cover;
   let outgoingOffset = 0;
   let incomingOffset = 0;
+  let stageExit = 0;
+  let stageEnter = 1;
   let panel;
-  if (movingPanel) {
+  if (staging) {
+    stageExit = progress(frame, 0, Math.max(1, Math.round(duration * 0.62)), Easing.inOut(Easing.cubic));
+    stageEnter = progress(frame, Math.round(duration * 0.30), Math.max(1, Math.round(duration * 0.68)), Easing.out(Easing.cubic));
+  } else if (movingPanel) {
     const from = previous.panel;
     const to = scene.panel;
     const atEdge = (side) => side === 'left' ? [0, 0] : [100, 100];
@@ -918,10 +992,11 @@ function Scene({scene, previous}) {
     {panel}
     {transitioning && <div style={outgoingStyle}>
       <Slide scene={previous} frame={previous.end - previous.start - 1}
-        morphContent={movingPanel} offset={outgoingOffset} />
+        morphContent={movingPanel} stageContent={staging} stageExit={stageExit} offset={outgoingOffset} />
     </div>}
     <div style={incomingStyle}>
-      <Slide scene={scene} frame={frame} morphContent={movingPanel} offset={incomingOffset} />
+      <Slide scene={scene} frame={frame}
+        morphContent={movingPanel} stageContent={staging} stageEnter={stageEnter} offset={incomingOffset} />
     </div>
     {wipe && transitioning && <div style={{
       position: 'absolute', top: 0, bottom: 0, left: `${amount * 100}%`,

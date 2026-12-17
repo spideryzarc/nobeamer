@@ -31,6 +31,7 @@ test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions'
   assert.ok(effects.includes('draw'));
   assert.deepEqual(highlightKinds, ['underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow']);
   assert.deepEqual(easings, ['smooth', 'snappy', 'spring', 'linear']);
+  assert.ok(transitionKinds.includes('stage'));
   assert.ok(transitionKinds.includes('morph'));
   assert.deepEqual(
     chooseTransition({slide: 'a', transition: {kind: 'wipe', duration: 0.9}, panel: null}, {slide: 'b', panel: null}),
@@ -43,9 +44,16 @@ test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions'
   assert.deepEqual(
     chooseTransition(
       {slide: 'a', transition: undefined, panel: {side: 'left', bounds: [0, 50], image: 'url(x)'}},
+      {slide: 'b', panel: {side: null}},
+    ),
+    {kind: 'stage', duration: 1.1},
+  );
+  assert.deepEqual(
+    chooseTransition(
+      {slide: 'a', transition: undefined, panel: {side: 'left', bounds: [0, 50], image: 'url(x)'}},
       {slide: 'b', panel: {side: 'right', bounds: [60, 100], image: 'url(y)'}},
     ),
-    {kind: 'morph', duration: 0.94},
+    {kind: 'morph', duration: 1.1},
   );
 });
 
