@@ -107,6 +107,7 @@ Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to
 | `pop` | Scales `0.74 → 1.05 → 1` with fade | `0.6s` | `linear` | SVG diagram nodes, `card-tag` badges, icons |
 | `type` | Types grapheme-by-grapheme with blinking blue caret | `0.72s` | `linear` | Slide headings (`h1`–`h6`) |
 | `write` | HTML text: letter-by-letter across wrapped lines with soft ink feather (no caret); MathJax/SVG: left-to-right vector clip sweep | `0.45s` | `linear` | Handwritten `Caveat` subtitles (`section.lead h2`), formulas, `formula-row`s |
+| `recess-write` | Vertical cutout opens from center over stationary `paper.jpg` with depth shading, followed by letter-by-letter handwritten ink reveal (no caret) | `1.45s` | `linear` | Handwritten paper `quote` blockquotes |
 | `draw` | Traces SVG strokes (`pathLength="1"`) and fades fill in near completion | `0.65s` | `smooth` | SVG arrows, connectors, outlines (`svg-part`) |
 | `from-left` | Slides in from off-screen left with paper lift, slight tilt, and shadow | `0.68s` | `snappy` | Left post-its (`#i`, `#a`, `#s`), list items |
 | `from-right` | Slides in from off-screen right with paper lift, slight tilt, and shadow | `0.68s` | `snappy` | Right post-its (`#i-r`, `#a-r`, `#s-r`), `kbd` |

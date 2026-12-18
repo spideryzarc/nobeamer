@@ -99,9 +99,10 @@ export function decomposeSlide($, slideSvg, slideIndex) {
   const title = firstHeading.text().replace(/\s+/g, ' ').trim();
   const classes = (section.attr('class') || '').split(/\s+/).filter(Boolean);
 
-  // Paper texture marker for nobeamer floating cards and math blocks (excluding dark blocks).
+  // Paper texture marker for nobeamer floating cards and math blocks (excluding dark blocks and recessed quotes).
   slideSvg.find('blockquote, .math-resolution, a[href^="#card"]:not(:empty)').each((_, node) => {
     const element = $(node);
+    if (element.is('blockquote') && classifyBlockquote(element) === 'quote') return;
     if (!element.find('a[href="#d"], a[href="#d-l"], a[href="#d-c"], a[href="#d-r"]').length) {
       element.attr('data-video-paper', '');
     }

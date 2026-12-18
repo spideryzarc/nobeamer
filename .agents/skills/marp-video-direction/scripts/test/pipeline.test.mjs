@@ -25,6 +25,7 @@ const skipReason = depsAvailable
 test('nobeamer-motion.mjs exports animation catalogs and normalizes transitions', async () => {
   const {effects, highlightKinds, easings, transitionKinds, chooseTransition} = await import('../nobeamer-motion.mjs');
   assert.ok(effects.includes('paper-open'));
+  assert.ok(effects.includes('recess-write'));
   assert.ok(effects.includes('drop'));
   assert.ok(effects.includes('zoom-in'));
   assert.ok(effects.includes('split-settle'));
@@ -228,6 +229,47 @@ test('inspectDeck decomposes bhaskara.marp.md and demo.marp.md into semantic IDs
   }
   const allTexts = demo.slides.flatMap((s) => s.elements.map((e) => e.text));
   assert.ok(!allTexts.some((t) => t === 'split'), 'split marker must not be registered');
+});
+
+test('quote blockquotes default to recess-write without data-video-paper', {skip: skipReason}, async () => {
+  const {inspectDeck, prepareDeck} = await import('../prepare.mjs');
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-quote-recess-'));
+  try {
+    const deckFile = resolve(tempJob, 'deck.marp.md');
+    await writeFile(deckFile, `---
+marp: true
+theme: nobeamer
+---
+
+# Quote Slide
+
+> Handwritten note behind the gradient.
+`);
+    const manifest = await inspectDeck({markdownPath: deckFile, project: repoRoot});
+    const quoteEl = manifest.slides[0].elements.find((e) => e.kind === 'quote');
+    assert.ok(quoteEl);
+    assert.equal(quoteEl.defaultEffect, 'recess-write');
+
+    const yamlFile = resolve(tempJob, 'deck.video.yaml');
+    await writeFile(yamlFile, `
+source: ./deck.marp.md
+scenes:
+  - slide: quote-slide
+    duration: "00:04.000"
+    actions:
+      - type: reveal
+        target: ${quoteEl.id}
+        at: "+00:00.500"
+`);
+    const buildDir = resolve(tempJob, 'build');
+    await mkdir(resolve(buildDir, 'src'), {recursive: true});
+    await prepareDeck({directionPath: yamlFile, project: repoRoot, build: buildDir});
+    const prepared = JSON.parse(await readFile(resolve(buildDir, 'src/prepared.json'), 'utf8'));
+    assert.equal(prepared.scenes[0].actions[0].effect, 'recess-write');
+    assert.doesNotMatch(prepared.scenes[0].markup, /data-el-kind="quote"[^>]*data-video-paper|data-video-paper[^>]*data-el-kind="quote"/);
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
 });
 
 test('prepareDeck validates YAML recipe against decomposed IDs without rendering', {skip: skipReason}, async () => {

@@ -1,5 +1,5 @@
 export const effects = [
-  'auto', 'fade', 'rise', 'write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open', 'drop', 'zoom-in', 'split-settle', 'draw',
+  'auto', 'fade', 'rise', 'write', 'recess-write', 'pop', 'type', 'from-left', 'from-right', 'unroll', 'power', 'paper-open', 'drop', 'zoom-in', 'split-settle', 'draw',
 ];
 
 export const highlightKinds = ['auto', 'underline', 'outline', 'circle', 'bracket', 'marker', 'pulse', 'glow', 'lift'];
@@ -40,7 +40,7 @@ export function themeEffect(element) {
     }
     if (markers.some((marker) => /^#card(?:-[cr])?$/.test(marker))) return 'paper-open';
     if (markers.some((marker) => /^#d(?:-[lcr])?$/.test(marker))) return 'power';
-    return 'from-left';
+    return 'recess-write';
   }
   if (element.is('kbd')) return 'from-right';
   if (element.is('ul, ol')) return 'unroll';

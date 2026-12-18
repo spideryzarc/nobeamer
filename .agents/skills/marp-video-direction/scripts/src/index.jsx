@@ -162,6 +162,7 @@ function typeGlyphs(element) {
 const revealSeconds = {
   type: 0.72,
   write: 0.45,
+  'recess-write': 1.45,
   'from-left': 0.68,
   'from-right': 0.68,
   'paper-open': 0.58,
@@ -176,7 +177,7 @@ const lateralEffect = (effect) => effect === 'from-left' || effect === 'from-rig
 const isVectorWrite = (element) => element instanceof SVGElement || element.matches('mjx-container, mjx-container *');
 
 function defaultRevealEasing(effect) {
-  if (['pop', 'type', 'write'].includes(effect)) return 'linear';
+  if (['pop', 'type', 'write', 'recess-write'].includes(effect)) return 'linear';
   if (lateralEffect(effect) || effect === 'split-settle') return 'snappy';
   if (effect === 'drop') return 'spring';
   return 'smooth';
@@ -228,6 +229,40 @@ function computeRevealState(element, effect, amount, typeInfo, travel, explicitV
       glyph.style.visibility = g > 0 ? 'inherit' : 'hidden';
       glyph.style.opacity = g >= 1 ? '' : g.toFixed(3);
     });
+    return state;
+  }
+
+  if (effect === 'recess-write') {
+    const clamped = Math.min(1, Math.max(0, amount));
+    const openRaw = Math.min(1, clamped / 0.36);
+    const open = Easing.out(Easing.cubic)(openRaw);
+    const insetY = 50 * (1 - open);
+    state.clipPath = open < 0.999 ? `inset(${insetY.toFixed(2)}% 0 ${insetY.toFixed(2)}% 0)` : '';
+    if (open < 0.995) {
+      state.filter = `brightness(${(1 - 0.14 * (1 - open)).toFixed(3)})`;
+    }
+    if (typeInfo) {
+      const {glyphs, caret} = typeInfo;
+      caret.style.display = 'none';
+      const writeRaw = Math.min(1, Math.max(0, (clamped - 0.26) / 0.74));
+      const feather = 3.0;
+      const cursor = writeRaw * (glyphs.length + feather);
+      glyphs.forEach((glyph, index) => {
+        if (writeRaw <= 0) {
+          glyph.style.visibility = 'hidden';
+          glyph.style.opacity = '';
+          return;
+        }
+        if (writeRaw >= 1) {
+          glyph.style.visibility = 'inherit';
+          glyph.style.opacity = '';
+          return;
+        }
+        const g = Math.min(1, Math.max(0, (cursor - index) / feather));
+        glyph.style.visibility = g > 0 ? 'inherit' : 'hidden';
+        glyph.style.opacity = g >= 1 ? '' : g.toFixed(3);
+      });
+    }
     return state;
   }
 
@@ -525,7 +560,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
     const glyphs = new Map();
     for (const action of scene.actions) {
       if ((action.type === 'reveal' || action.type === 'hide') &&
-          (action.effect === 'type' || action.effect === 'write') &&
+          (action.effect === 'type' || action.effect === 'write' || action.effect === 'recess-write') &&
           !glyphs.has(action.target)) {
         const targetEl = targets.get(action.target);
         if (targetEl && (action.effect === 'type' || !isVectorWrite(targetEl))) {
