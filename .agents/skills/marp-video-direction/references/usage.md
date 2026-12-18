@@ -136,6 +136,7 @@ Use quoted `"MM:SS.mmm"` for video-wide timestamps or `"+MM:SS.mmm"` relative to
 - **`morph` vs. `split-settle`**: if the outgoing transition from the previous scene is `morph`, the side photo already morphs into place — do **not** attach `split-settle` to the incoming scene's `bg-image`.
 - **Parent/child reveal rule**: content elements start `hidden` (`bg-image` starts visible). For `math-resolution`, `table`, and `svg`, reveal the parent container first, then reveal child items individually or via `stagger`. If a parent is revealed and its children have no own `reveal`, all children appear with the parent; if any child has its own `reveal`, it waits for its own timestamp.
 - **Smooth `spotlight` morphing**: two consecutive `spotlight` actions glide their cutout smoothly only when both specify the **same number of targets** (e.g. `target: s2-card-1` → `target: s2-card-2`).
+- **Pre-transition artifact cleanup**: active or `persist: true` highlights, spotlights, and typing carets automatically fade out right before an outgoing slide transition so they never linger into the next scene or disappear abruptly.
 
 ### When to use `lift` vs. `zoom`
 

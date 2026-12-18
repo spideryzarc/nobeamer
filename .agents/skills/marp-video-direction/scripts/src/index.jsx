@@ -570,9 +570,28 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
 
     const contentSection = root.querySelector('section[data-marpit-advanced-background="content"]') ?? root.querySelector('section');
     const bgSection = root.querySelector('section[data-marpit-advanced-background="background"]');
+    const pseudoSection = root.querySelector('section[data-marpit-advanced-background="pseudo"]');
     const bgContainer = bgSection?.querySelector('div[data-marpit-advanced-background-container]');
     const bgSide = bgSection?.getAttribute('data-marpit-advanced-background-split');
     const isSpecialBg = Boolean(contentSection?.matches('.invert, .accent, .grid, .tiles'));
+
+    let contentOffsetX = 0;
+    const contentFo = contentSection?.closest('foreignObject');
+    if (contentSection && contentFo && (bgSide === 'left' || bgSide === 'right')) {
+      const origFoWidth = contentFo.getAttribute('width');
+      const origFoX = contentFo.getAttribute('x');
+      if (origFoWidth && origFoWidth !== String(deck.width)) {
+        contentFo.setAttribute('x', '0');
+        contentFo.setAttribute('width', String(deck.width));
+        contentSection.style.width = origFoWidth;
+        if (origFoX) {
+          contentSection.style.marginLeft = origFoX;
+          contentOffsetX = origFoX.endsWith('%')
+            ? (Number.parseFloat(origFoX) / 100) * deck.width
+            : (Number.parseFloat(origFoX) || 0);
+        }
+      }
+    }
 
     let backdrop = null;
     if (contentSection) {
@@ -592,10 +611,10 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
     }
 
     layer.current = {
-      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
+      viewport, overlay, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
       travel: new Map(), splitMeta, drawMeta, restBoxes: new Map(),
-      contentSection, bgSection, bgContainer, bgSide, isSpecialBg,
-      backdrop, origPositions,
+      contentSection, bgSection, pseudoSection, bgContainer, bgSide, isSpecialBg,
+      contentOffsetX, backdrop, origPositions,
     };
 
     const handle = delayRender(`Loading slide "${scene.slide}"`);
@@ -624,16 +643,31 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
 
   function applyMotion(refresh = false) {
     const {
-      viewport, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
+      viewport, overlay, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
       travel, splitMeta, drawMeta, restBoxes,
-      contentSection, bgSection, bgContainer, bgSide, isSpecialBg,
-      backdrop, origPositions,
+      contentSection, bgSection, pseudoSection, bgContainer, bgSide, isSpecialBg,
+      contentOffsetX, backdrop, origPositions,
     } = layer.current;
     const elementMeta = new Map((scene.elements ?? []).map((entry) => [entry.id, entry]));
     const revealedIds = new Set(scene.actions.filter((a) => a.type === 'reveal').map((a) => a.target));
     const elevatableKinds = new Set(['card', 'postit', 'alert', 'success', 'dark-block', 'quote', 'code', 'image']);
     const liftedIds = new Set();
     let liftBackdropDim = 0;
+
+    const sceneFrames = Math.max(1, scene.end - scene.start);
+    const hasOutgoingTransition = Boolean(scene.transition);
+    const cleanupFrames = Math.min(
+      Math.max(1, Math.round(fps * 0.35)),
+      Math.max(1, Math.floor(sceneFrames / 4)),
+    );
+    const cleanupPad = Math.min(Math.round(fps * 0.1), Math.max(0, Math.floor(sceneFrames / 8)));
+    const cleanupEnd = Math.max(1, sceneFrames - 1 - cleanupPad);
+    const cleanupStart = Math.max(0, cleanupEnd - cleanupFrames);
+    const artifactExitAlpha = stageExit > 0
+      ? 0
+      : hasOutgoingTransition
+        ? (frame >= cleanupEnd ? 0 : 1 - progress(frame, cleanupStart, Math.max(1, cleanupEnd - cleanupStart), Easing.inOut(Easing.cubic)))
+        : 1;
 
     const clearHighlights = scene.actions.filter((a) => a.type === 'clearHighlight');
     const highlightEnvelopes = new Map();
@@ -642,10 +676,11 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       const clearAction = clearHighlights.find(
         (c) => c.frame >= action.frame && (c.target === null || c.target === action.target),
       );
-      highlightEnvelopes.set(
-        action,
-        highlightEnvelope(action, clearAction?.frame ?? null, clearAction?.duration ?? 0.3, frame, fps),
-      );
+      const rawEnv = highlightEnvelope(action, clearAction?.frame ?? null, clearAction?.duration ?? 0.3, frame, fps);
+      const env = rawEnv && rawEnv.opacity * artifactExitAlpha > 0.001
+        ? {...rawEnv, opacity: rawEnv.opacity * artifactExitAlpha}
+        : null;
+      highlightEnvelopes.set(action, env);
     }
 
     // 1. Visibility (reveal/hide), transforms, and element-level highlights (pulse/glow)
@@ -794,13 +829,28 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
             const W = viewport.clientWidth || deck.width;
             const H = viewport.clientHeight || deck.height;
             const box = restBoxes.get(id);
-            const targetScale = Math.min(
-              1.55,
-              Math.max(1.25, Math.min((W - 140) / Math.max(1, box.w), (H - 140) / Math.max(1, box.h))),
+            const marginX = 56;
+            const marginY = 48;
+            const maxFitScale = Math.min(
+              (W - 2 * marginX) / Math.max(1, box.w),
+              (H - 2 * marginY) / Math.max(1, box.h),
             );
+            const targetScale = Math.min(1.55, Math.max(1.04, maxFitScale));
             pulseScale *= interpolate(elev, [0, 1], [1, targetScale]);
-            liftTx += (W / 2 - (box.x + box.w / 2)) * 0.9 * elev;
-            liftTy += (H / 2 - (box.y + box.h / 2)) * 0.9 * elev;
+            const scaledW = box.w * targetScale;
+            const scaledH = box.h * targetScale;
+            const restCx = box.x + box.w / 2;
+            const restCy = box.y + box.h / 2;
+            const desiredCx = restCx + (W / 2 - restCx) * 0.9;
+            const desiredCy = restCy + (H / 2 - restCy) * 0.9;
+            const minCx = Math.min(W / 2, scaledW / 2 + marginX);
+            const maxCx = Math.max(W / 2, W - scaledW / 2 - marginX);
+            const minCy = Math.min(H / 2, scaledH / 2 + marginY);
+            const maxCy = Math.max(H / 2, H - scaledH / 2 - marginY);
+            const clampedCx = Math.min(maxCx, Math.max(minCx, desiredCx));
+            const clampedCy = Math.min(maxCy, Math.max(minCy, desiredCy));
+            liftTx += (clampedCx - restCx) * elev;
+            liftTy += (clampedCy - restCy) * elev;
             const wave = Math.sin((env.elapsed / fps) * Math.PI * 1.4);
             liftRotX += 2.5 * elev;
             liftRotY += 2.2 * wave * elev;
@@ -847,6 +897,17 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       element.style.filter = [revealState.filter, ...highlightFilters].filter(Boolean).join(' ');
     }
 
+    for (const {caret} of glyphs.values()) {
+      if (artifactExitAlpha <= 0) {
+        caret.style.display = 'none';
+        caret.style.opacity = '';
+      } else if (artifactExitAlpha < 1) {
+        caret.style.opacity = String(artifactExitAlpha);
+      } else {
+        caret.style.opacity = '';
+      }
+    }
+
     // 2. Overlay SVG highlights (underline, outline, circle, bracket, marker)
     for (const [action, node] of highlights) {
       const targetEl = targets.get(action.target);
@@ -889,6 +950,8 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       };
     }, {dim: 0, boxes: [], targets: [], padding: 14, radius: 12, softness: 3});
 
+    spotState.dim *= artifactExitAlpha;
+
     const useLayerBackdrop = Boolean(
       backdrop &&
       spotState.dim > 0.001 &&
@@ -920,6 +983,11 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       backdrop && !useLayerBackdrop && spotState.dim <= 0.001 && liftBackdropDim > 0.001,
     );
 
+    const hasElevatedOverlay = liftedIds.size > 0 || useLayerBackdrop || standaloneLiftBackdrop;
+    if (contentSection) {
+      contentSection.style.overflow = hasElevatedOverlay ? 'visible' : '';
+    }
+
     while (maskGroup.firstChild) maskGroup.firstChild.remove();
     if (useLayerBackdrop || standaloneLiftBackdrop) {
       spotlightRect.style.opacity = '0';
@@ -937,13 +1005,26 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         cy = (minY + maxY) / 2;
       }
       const effectiveDim = useLayerBackdrop ? Math.max(spotState.dim, liftBackdropDim) : liftBackdropDim;
+      const offsetX = contentOffsetX * (W / deck.width);
+      backdrop.style.left = `${-offsetX}px`;
+      backdrop.style.top = '0px';
+      backdrop.style.right = 'auto';
+      backdrop.style.bottom = 'auto';
+      backdrop.style.width = `${W}px`;
+      backdrop.style.height = `${H}px`;
       backdrop.style.visibility = 'visible';
       backdrop.style.opacity = String(effectiveDim);
       backdrop.style.background = `radial-gradient(circle at ${cx.toFixed(1)}px ${cy.toFixed(1)}px, rgb(18 24 32 / 0.55) 0%, rgb(15 20 28 / 0.88) 65%, rgb(12 16 24 / 1) 100%)`;
+      if (pseudoSection) {
+        pseudoSection.style.opacity = String(Math.max(0.15, 1 - effectiveDim * 0.85));
+      }
     } else {
       if (backdrop) {
         backdrop.style.visibility = 'hidden';
         backdrop.style.opacity = '0';
+      }
+      if (pseudoSection) {
+        pseudoSection.style.opacity = '';
       }
       spotlightRect.style.opacity = String(spotState.dim);
       blurEffect.setAttribute('stdDeviation', String(Math.max(12, spotState.softness * 3.5)));
@@ -1013,6 +1094,13 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         }
         contentSection.style.opacity = String(1 - stageExit);
       }
+      overlay.style.opacity = String(1 - stageExit);
+      if (!isSpecialBg) {
+        const dx = bgSide === 'left' ? 56 * stageExit : bgSide === 'right' ? -56 * stageExit : -48 * stageExit;
+        overlay.style.translate = `${dx}px 0`;
+      } else {
+        overlay.style.translate = '';
+      }
     } else if (stageEnter < 1) {
       if (bgContainer && bgSide) {
         if (hasSplitSettle) {
@@ -1034,11 +1122,20 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         }
         contentSection.style.opacity = String(stageEnter);
       }
+      overlay.style.opacity = String(stageEnter);
+      if (!isSpecialBg) {
+        const dx = bgSide === 'right' ? -40 * (1 - stageEnter) : 40 * (1 - stageEnter);
+        overlay.style.translate = `${dx}px 0`;
+      } else {
+        overlay.style.translate = '';
+      }
     } else {
       if (contentSection) {
         contentSection.style.translate = '';
         contentSection.style.opacity = '';
       }
+      overlay.style.opacity = '';
+      overlay.style.translate = '';
       if (bgContainer) {
         bgContainer.style.translate = '';
         bgContainer.style.opacity = '';
