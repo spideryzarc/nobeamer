@@ -43,6 +43,9 @@
     --primary: #204458;
     --secondary: #d69500;
     --tertiary: #0784ba;
+    --ink-blue: hsla(230, 90%, 30%, 0.85);
+    --ink-red: hsla(355, 95%, 45%, 0.85);
+    --ink-black: hsla(220, 60%, 15%, 0.85);
 
     /* Load order: Mac -> Windows -> Android -> Linux -> Generic */
     --font-body: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -287,18 +290,18 @@ blockquote {
     line-height: calc(var(--line-height) - 0.1);
     font-family: var(--font-hand);
     /* Vibrant translucent pen blue */
-    color: hsla(230, 90%, 30%, 0.85);
+    color: var(--ink-blue);
     font-size: 1.2em;
 }
 
 /* Vibrant pen red */
 blockquote strong {
-    color: hsla(355, 95%, 45%, 0.85);
+    color: var(--ink-red);
 }
 
 /* Intense ink black */
 blockquote em {
-    color: hsla(220, 60%, 15%, 0.85);
+    color: var(--ink-black);
 }
 
 /* ==========================================================================
@@ -1178,7 +1181,7 @@ section.lead h2 {
     font-family: var(--font-hand);
     font-size: 54px;
     font-weight: 700;
-    color: var(--tertiary);
+    color: var(--ink-blue);
 }
 
 section.lead ul {
