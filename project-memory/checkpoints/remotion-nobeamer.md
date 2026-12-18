@@ -5,7 +5,7 @@ kind: session
 branch: remotion
 updated: "2026-12-16T12:46:46-03:00"
 sources:
-  - bhaskara.marp.md
+  - examples/bhaskara.marp.md
   - .agents/skills/marp-video-direction/scripts/video.mjs
   - .agents/skills/marp-video-direction/references/usage.md
   - .agents/skills/marp-video-direction/scripts/nobeamer-motion.mjs
@@ -36,7 +36,7 @@ Ter um fluxo reutilizável de vídeo a partir de decks Marp com a identidade vis
 
 ## Retomar a prévia
 
-Para retomar Bhaskara, peça à skill para ler `bhaskara.marp.md` e recriar `scratch/nobeamer-video/bhaskara/bhaskara.marp.mdx` sem áudio.
+Para retomar Bhaskara, peça à skill para ler `examples/bhaskara.marp.md` e recriar `scratch/nobeamer-video/bhaskara/bhaskara.marp.mdx` sem áudio.
 
 Disponibilize o comando remotion no PATH. O guia da skill explica como o usuário instala as dependências, caso necessário. Na raiz do repositório, execute:
 

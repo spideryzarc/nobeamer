@@ -9,10 +9,10 @@ transition: nobeamer
 
 <!-- _class: lead -->
 
-# The Quadratic Formula
+# **The** Quadratic Formula
 ## Making the Boring Beautiful
 
-![bg left:50%](images/parabola_arch.png)
+![bg left:44%](images/parabola_arch.png)
 
 
 ---

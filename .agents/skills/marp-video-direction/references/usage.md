@@ -26,7 +26,7 @@ The project's `nobeamer.css` and `nb_img/` take precedence. When the skill runs 
 ## Inspect (Decompose Deck)
 
 ```sh
-node "$skill_dir/scripts/video.mjs" inspect bhaskara.marp.md --out scratch/nobeamer-video/bhaskara/elements.yaml
+node "$skill_dir/scripts/video.mjs" inspect examples/bhaskara.marp.md --out scratch/nobeamer-video/bhaskara/elements.yaml
 ```
 
 Generates a YAML (or `--format json`) inventory of every slide (`index`, `id`, `numericId`, `title`, `classes`) and every identified element (`id`, `kind`, `parent`, `children`, `defaultEffect`, `text`):

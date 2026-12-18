@@ -88,7 +88,7 @@ test('dependencies.mjs prefers project scratch/nobeamer-video/dependencies', asy
 test('direction.mjs parses valid YAML timeline with all 5 animation families and stagger', {skip: skipReason}, async () => {
   const {readDirection} = await import('../direction.mjs');
   const yaml = `
-source: ../../../bhaskara.marp.md
+source: ../../../examples/bhaskara.marp.md
 fps: 30
 scenes:
   - slide: the-quadratic-formula
@@ -192,7 +192,7 @@ test('direction.mjs rejects invalid schemas, actions, cues, easings, and transit
 test('inspectDeck decomposes bhaskara.marp.md and demo.marp.md into semantic IDs', {skip: skipReason}, async () => {
   const {inspectDeck} = await import('../prepare.mjs');
   const bhaskara = await inspectDeck({
-    markdownPath: resolve(repoRoot, 'bhaskara.marp.md'),
+    markdownPath: resolve(repoRoot, 'examples/bhaskara.marp.md'),
     project: repoRoot,
   });
   assert.equal(bhaskara.slides.length, 7);
@@ -220,7 +220,7 @@ test('inspectDeck decomposes bhaskara.marp.md and demo.marp.md into semantic IDs
   assert.ok(slide5.elements.some((e) => e.kind === 'success'));
 
   const demo = await inspectDeck({
-    markdownPath: resolve(repoRoot, 'demo.marp.md'),
+    markdownPath: resolve(repoRoot, 'examples/demo.marp.md'),
     project: repoRoot,
   });
   const allKinds = new Set(demo.slides.flatMap((s) => s.elements.map((e) => e.kind)));
@@ -278,7 +278,7 @@ test('prepareDeck validates YAML recipe against decomposed IDs without rendering
   try {
     const validFile = resolve(tempJob, 'bhaskara.video.yaml');
     await writeFile(validFile, `
-source: ../../bhaskara.marp.md
+source: ../../examples/bhaskara.marp.md
 scenes:
   - slide: the-quadratic-formula
     duration: "00:03.000"
@@ -325,7 +325,7 @@ scenes:
 
     const badFile = resolve(tempJob, 'bad.video.yaml');
     await writeFile(badFile, `
-source: ../../bhaskara.marp.md
+source: ../../examples/bhaskara.marp.md
 scenes:
   - slide: the-quadratic-formula
     duration: "00:02.000"
