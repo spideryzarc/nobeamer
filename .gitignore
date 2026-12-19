@@ -4,3 +4,4 @@
 .DS_Store
 lab/**
 scratch/**
+/examples/tts_output/

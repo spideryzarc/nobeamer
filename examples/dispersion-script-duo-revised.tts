@@ -1,0 +1,259 @@
+Speaker 2 {warm, inviting podcast host, natural American English, builds curiosity}: Imagine two batches of bean plants with the SAME average height. <short pause> In one batch, the plants are growing quite uniformly. In the other, some have barely grown while others are shooting up. <breath> You could report the same mean for both batches and miss a really important biological difference.
+
+Speaker 1 {upbeat, genuinely inquisitive colleague, natural American English}: ESPECIALLY if you're growing plants for a living! So how do we put a number on that difference?
+
+Speaker 2 {warm, lightly animated}: That's what measures of dispersion are for.
+
+Speaker 1 {hesitant, puzzled, playfully checking in}: <short pause> Hello? Still with me?
+
+Speaker 2 {sheepish, dry wit, then amused}: <chuckle> Sorry, my attention was all over the place. Apparently, I've got high dispersion.
+
+Speaker 1 {laughing, affectionate teasing}: <laugh> Oh, that was terrible. We're barely into a statistics lecture and you're ALREADY making statistics jokes!
+
+Speaker 2 {amused at first, then energetic and welcoming}: Let's earn our keep. <breath> We'll work our way from the range to the interquartile range, mean absolute deviation, variance, standard deviation, and coefficient of variation. And by the end, you'll be able to choose a measure that makes sense for YOUR OWN biological data.
+
+Speaker 2 {friendly, thoughtful storytelling, shifts into curious questions}: In our discussion of central tendency, we were trying to find a value that summarizes where the distribution is located. <breath> Now imagine standing at that central value and looking at the observations around you. How CLOSE are they? <short pause> How widely are they scattered?
+
+Speaker 2 {clear, approachable, lightly emphatic}: Dispersion measures that VARIATION among observations, and we can quantify it in several ways.
+
+Speaker 1 {interested, conversational, thinking it through}: So knowing the average tells me WHERE to look, and knowing the dispersion tells me HOW MUCH individual measurements can differ.
+
+Speaker 2 {warm, reassuring and anticipatory}: And those two pieces of information belong TOGETHER. Look at what happens when we know only the mean.
+
+Speaker 2 {animated visual guide, clear contrasting intonation}: Follow the dashed line across the two charts. Both groups have a mean of 140. |uh-huh| But LOOK at the blue bars. Some are far above that line and some are far below. <short pause> The green bars are much more concentrated. If these represented the responses of individual organisms, the two groups would have quite different levels of consistency.
+
+Speaker 1 {playful, wry anecdote with a dry punchline}: It's the microwave dinner problem. One bite is practically an ice cube, the next one burns your mouth. <chuckle> The AVERAGE temperature sounds lovely!
+
+Speaker 2 {engaging, returns naturally to explanation}: A mean is often a better representative of individual observations when the data are concentrated around it. <breath> In biology and health, a wide spread can also reveal important differences in how organisms respond. Let's start with the simplest way to measure the extent of that spread.
+
+Speaker 2 {approachable, curious, invites the listener to look at the visual}: The range is the difference between the LARGEST and SMALLEST observations. The colored markers in this diagram identify those two extremes. <short pause> See how the blue group's range spans 150 units, while the green group's spans 40?
+
+Speaker 1 {upbeat, practical, brisk rhythmic enumeration}: That's wonderfully quick. Find the highest value, find the lowest, subtract.
+
+Speaker 2 {curious, leaves a conversational beat for the hypothetical}: And suppose we change one of the bars in between, leaving the extremes where they are. <short pause> Would the range CHANGE?
+
+Speaker 1 {quick realization, then analytical concern}: It would stay exactly the SAME. The middle observations tell us nothing through that particular statistic. <breath> I can already see a problem here.
+
+Speaker 1 {animated and hands-on, articulates numbers clearly}: Here it is! Start by finding the two EXTREMES of this dataset. Our smallest observation is 3, and our largest is 100. <short pause> Subtract the minimum from the maximum and we get 97.
+
+Speaker 1 {engaged, builds a sense of discovery}: Now, most of those observations are close together. Let's see what happens if we leave the unusual value, 100, out TEMPORARILY. <short pause> The minimum is still 3, but the new maximum is 10. The range DROPS to 7.
+
+Speaker 2 {genuinely surprised, rises on the question}: From 97 down to 7 after removing a SINGLE observation? That's quite a change.
+
+Speaker 1 {warm but earnest, practical scientific advice}: It demonstrates how sensitive the range is. In a real experiment, INVESTIGATE an outlier before deciding what to do with it. It could be a measurement error, |right| or it could be the most biologically interesting observation you've collected.
+
+Speaker 1 {warm conversational storytelling, asks a real question}: Suppose you're trying to schedule a doctor's appointment around a busy day. Each clinic in this table has an average consultation time of 5 minutes. <short pause> Would you expect the same experience at all of them?
+
+Speaker 2 {clear and responsive, friendly}: Clinic A has a range of 2 minutes. That tells us its observed appointment durations are relatively close together.
+
+Speaker 1 {animated comparison}: Clinics B and C have MUCH WIDER ranges, at 8 minutes. The table also describes different service patterns for them.
+
+Speaker 1 {engaged, lowers into a thoughtful observation}: But notice something interesting. Their mean and range MATCH. |hmm| <breath> To understand which clinic has the more unpredictable routine, we would need information beyond those two summaries, such as the distribution of individual appointment durations.
+
+Speaker 2 {genuinely inquisitive, natural questioning rise}: How can we focus our description on the main body of the data when the extreme values are unusual?
+
+Speaker 2 {warm, recalls prior knowledge, then visual explanation}: Remember the quartiles? <short pause> Imagine sorting the observations from smallest to largest. The first quartile marks the lower quarter of the distribution, and the third quartile marks the upper boundary of the central portion.
+
+Speaker 2 {friendly, measured visual guidance}: In the diagram, look at the two colored bands between those boundaries. That interval covers the MIDDLE 50 percent. |uh-huh| <short pause> Subtract the first quartile from the third, and you get the interquartile range, or IQR.
+
+Speaker 1 {interested, pleasantly surprised}: So a very unusual maximum can sit way out beyond the third quartile without necessarily changing either of the boundaries. That's handy.
+
+Speaker 2 {engaged, conversational, connects concept to use}: Especially for SKEWED distributions. <breath> The median gives us a robust measure of central tendency, and the IQR describes the spread of the central observations. Both keep the units of the original measurements.
+
+Speaker 1 {animated, inviting demonstration}: Let's see that in action. We're monitoring noise at two street corners. The typical level, as measured by the median, is 55 decibels in both cases.
+
+Speaker 1 {precise, lively contrasts between observations}: Corner one ranges from 51 to 60 decibels, a span of 9. <short pause> At corner two, we see an unusually loud reading of 67, while the minimum stays the same. Its range JUMPS to 16 decibels.
+
+Speaker 2 {curious, quick conversational interjection}: And the IQR?
+
+Speaker 1 {pleased, concise reveal}: STILL 6 decibels at both corners, because the quartile boundaries remain the same in this example.
+
+Speaker 2 {warm and explanatory, shifts into anticipation}: That's a practical demonstration of robustness. The extreme reading may matter if we're evaluating exposure to exceptionally loud noise. The IQR gives us an additional description of the ordinary spread. |right| Now let's look at a measure that uses every observation.
+
+Speaker 2 {friendly, clear, confident introduction}: For the mean absolute deviation, or MAD, we measure how far each observation is from the arithmetic mean. Then we AVERAGE those distances.
+
+Speaker 1 {curious, asks with an audible moment of hesitation}: Hold on. <short pause> If I subtract the mean from every observation and add those results, what happens to all the negative ones?
+
+Speaker 2 {encouraging, precise, emphasizes the cancellation}: Great place to pause. Deviations below the mean are negative. Those above it are POSITIVE. Since we're measuring from the arithmetic mean, the signed deviations always sum to ZERO.
+
+Speaker 2 {responsive, accessible, guides the next step}: Taking the ABSOLUTE VALUE turns both sides into distances. Every observation contributes its distance to the total, and dividing by the number of observations gives the average absolute deviation. <breath> Let's follow those steps in the table.
+
+Speaker 1 {practical, supportive, gives the numbers room}: We're back to the dataset with the outlier. Start with the central reference, the mean of 15.9. <short pause> Then take a look at the first observation. Its value is 3, so subtracting the mean gives NEGATIVE 12.9.
+
+Speaker 1 {engaging, contrastive numerical emphasis}: In the final column, that becomes POSITIVE 12.9, because we're measuring distance. The observation of 100 contributes a distance of 84.1. <short pause>
+
+Speaker 2 {lively pointing out the contrast}: Look at the sum at the bottom. The signed differences CANCEL, while the absolute differences add up to 168.2.
+
+Speaker 1 {pleased, confident calculation}: Divide that total by the ten observations, and there we have our mean absolute deviation of 16.82. <short pause> It's expressed in the same units as the data.
+
+Speaker 2 {interested and explanatory}: Notice that the unusual observation alone contributes HALF of the total absolute distance. |wow| MAD involves all the data and can still be sensitive to an extreme observation.
+
+Speaker 1 {warm, curious about the biological example}: Here we're following the body weight of Wistar rats as they age. At 30 days, their mean weight is about 102 grams. <short pause> At 46 days, it's 169 grams.
+
+Speaker 1 {animated visual comparison, shifts to insight}: Naturally, we're interested in how much the animals have grown. But look at the mean absolute deviation column. <breath> It INCREASES from 9.2 grams to 16 grams. The spread in absolute body weight has increased too.
+
+Speaker 2 {interested, raises a thoughtful question}: That tells us the growth process produces individual differences. And it raises another QUESTION. <short pause> Since the animals have become heavier, is the increase in variability large relative to their new body size? We'll be able to answer questions like that when we get to the coefficient of variation.
+
+Speaker 2 {warm, clear introduction}: Variance offers another way to deal with these signed deviations. We SQUARE the signed deviations.
+
+Speaker 2 {engaging explainer, lively contrast}: Squaring removes the negative signs and gives especially large deviations MUCH MORE influence. That makes variance mathematically useful, particularly in statistical inference.
+
+Speaker 1 {genuinely puzzled, curious colleague}: I've got TWO formulas in front of me. One has the number of observations at the bottom, and the other has that number minus one. <short pause> Which one am I supposed to use?
+
+Speaker 2 {reassuring, clear and precise distinction}: If we have the complete population we wish to describe, divide by the number of observations. <short pause> If we have a SAMPLE and want to estimate population variance, we use the sample size MINUS ONE. |right|
+
+Speaker 2 {warm explanation, gently forward-looking}: That's Bessel's correction. <breath> When the mean itself is estimated from the sample, the deviations are constrained to sum to zero. We'll come back to the reasoning behind that correction in statistical inference.
+
+Speaker 1 {animated, invites the listener to compare columns}: We begin with precisely the same mean and deviations as before. This time, look at how the numbers grow across the LAST column when we square them.
+
+Speaker 1 {engaged, lets the surprising numbers register}: The deviation of 84.1 for that observation of 100 becomes 7,072.81. <short pause> The entire sum of squares is 7,900.90.
+
+Speaker 2 {audibly astonished, genuinely impressed}: <gasp> Wow! Almost 90 percent of the total squared distance comes from that SINGLE observation.
+
+Speaker 1 {confident, precise mathematical delivery}: Now divide the total by ten, treating these observations as our POPULATION. The variance is 790.09.
+
+Speaker 2 {enthusiastic explanation, shifts into curiosity}: Compare the contributions of that observation to the two measures we've calculated. Squaring the deviations accentuates large differences much MORE STRONGLY than taking their absolute values. <breath> And notice something ELSE. Our variance is now in squared units, which will become important shortly.
+
+Speaker 2 {clear and inviting, curious emphasis on the formula}: There's an algebraically equivalent expression for the population variance. Notice that it uses the MEAN of the squared values and the SQUARE of the mean.
+
+Speaker 1 {affectionately amused, playful skepticism}: Before we move on, those sound DANGEROUSLY similar! <chuckle>
+
+Speaker 2 {warm, careful clarification with distinct beats}: They describe different operations. For the first, you square the individual observations before AVERAGING them. <short pause> For the second, you calculate the mean and THEN square it. |oh| The difference between the two gives the population variance.
+
+Speaker 1 {enthusiastic practical explanation, shifts into precise nuance}: For a computer, it's a useful simplification. We can accumulate the sum and the squared sum in a SINGLE pass through the data. <breath> For numerical accuracy, statistical software may use more stable algorithms, especially with large, closely spaced values.
+
+Speaker 1 {curious, hands-on demonstration}: Let's see whether the shortcut really works. Square the original observations directly. At the bottom of this smaller table, the squared values add up to 10,429. <short pause>
+
+Speaker 1 {conversational, clear numeric pacing}: Averaging those squares gives 1,042.9. <short pause> Our mean from earlier was 15.9, which becomes 252.81 when we square it.
+
+Speaker 2 {curious, invites the answer}: And when you subtract the second quantity from the first?
+
+Speaker 1 {pleased, excited discovery}: We get 790.09 AGAIN! That's the SAME population variance as the deviation-based calculation, and we never had to construct the deviation column.
+
+Speaker 2 {warm, intrigued by the proof}: Of course, these formulas coincide for a mathematical reason. Let's see where it comes from.
+
+Speaker 2 {enthusiastic professor, gathering momentum before being cut off}: If we expand the square of the difference between an observation and the mean, we obtain the squared observation, the cross term, and the squared mean. <breath> Now distribute the summation across those terms—
+
+Speaker 1 {playful interruption, affectionate teasing}: —<laugh> Hold on, professor! Please tell me we're still teaching BIOLOGY.
+
+Speaker 2 {amused first, then warmly reassuring}: <chuckle> I promise to keep it short. <short pause> The trick is that the mean stays constant inside the summation.
+
+Speaker 2 {friendly, focused walkthrough, natural mathematical rhythm}: When we average the cross terms, the observations average to that SAME mean. The cross term contributes minus twice the squared mean, and the last term contributes the squared mean. |uh-huh| Combining them leaves the mean of squares minus the square of the mean.
+
+Speaker 1 {playfully relieved, then curious}: I can live with that. <chuckle> Now, can you give me a measure that doesn't have units like grams squared?
+
+Speaker 2 {enthusiastic, responsive clarity}: That's precisely where standard deviation comes in. Variance is expressed in squared units, which can be awkward when describing biological variation.
+
+Speaker 2 {warm and accessible, lets the unit change register}: Simply take the SQUARE ROOT of the variance and you get a measure of the scale of the deviations in the original units. <short pause> If we're measuring length in centimeters, the standard deviation is in centimeters.
+
+Speaker 1 {engaging, practical reminder}: And if we have sample data, we take the square root of the SAMPLE variance. If we have the full population, we use the POPULATION variance. The choice we made earlier carries forward.
+
+Speaker 2 {friendly, explanatory, closes the thought}: It expresses the scale of spread around the mean and gives larger distances more influence because it comes from squared deviations.
+
+Speaker 1 {upbeat, practical numeric guidance}: We can use the population variance we've already found, 790.09. <short pause> Take its square root. The result is about 28.11 in the original measurement units.
+
+Speaker 2 {engaged, slightly surprised}: And remember, the mean is JUST 15.9. |hmm| The large standard deviation is another indication of the spread created by our extreme observation.
+
+Speaker 1 {warm, inviting challenge}: Here's a CHALLENGE. <short pause> Try recalculating the standard deviation without that observation of 100.
+
+Speaker 1 {encouraging, supportive coaching}: You'll need a NEW mean before you calculate the new deviations. Compare the result with what we have here, and think about WHY the change occurs.
+
+Speaker 2 {curiosity-driven storytelling, genuine questioning rise}: If I told you that elephant weights vary more in kilograms than panda weights, what would that tell you about how consistent the groups are?
+
+Speaker 1 {friendly, thinking aloud, practical intuition}: An elephant already weighs a WHOLE LOT more than a panda. I would want to know how big that variation is RELATIVE to each animal's typical weight.
+
+Speaker 2 {bright and accessible explanation}: That's the coefficient of variation, or CV. Divide the standard deviation by the mean and express the ratio as a PERCENTAGE.
+
+Speaker 2 {warm, explanatory, shifts into caution}: It allows us to compare proportional dispersion for quantities measured on scales with a MEANINGFUL ZERO, even if their units or means differ. <breath> We also need to be careful when the mean is close to zero, because division by a very small positive number can produce unstable percentages.
+
+Speaker 1 {practical, patient numeric pacing}: Start with our familiar population mean of 15.9. <short pause> The population standard deviation is about 28.11. Taking their ratio and converting to a percentage gives a CV of approximately 176.8 percent.
+
+Speaker 2 {genuinely inquisitive}: A percentage GREATER than 100 can look surprising. <short pause> Why is that possible?
+
+Speaker 1 {friendly, clear realization}: Because we're comparing a scale of spread with a mean. The standard deviation can be LARGER than the mean, especially in a highly dispersed dataset like ours. There is no upper bound of 100 percent.
+
+Speaker 1 {confident, precise comparison}: If we treat the data as a SAMPLE, we use the sample standard deviation of about 29.63 instead and get approximately 186 percent. <breath> Keep the population and sample calculations consistent.
+
+Speaker 1 {curious, practical, invites the listener to compare}: Here are two measurements taken on the same group of dogs. Body weight is in kilograms, and body length is in centimeters. Compare the standard deviations. <short pause> Which one is greater?
+
+Speaker 2 {conversational, explains the trap}: Numerically, the length has a larger standard deviation, but that's an entirely DIFFERENT unit. A comparison based on those numbers alone is misleading.
+
+Speaker 1 {upbeat, precise numeric comparison}: So we scale each standard deviation by its own mean. The CV for weight is 18.4 percent, while the CV for length is 4.7 percent. <short pause>
+
+Speaker 2 {interested, emphatic biological interpretation}: The weight is proportionally nearly FOUR TIMES as variable as the length in this sample. That's a meaningful comparison on a common relative scale.
+
+Speaker 2 {animated, curious introduction}: Here's a particularly striking example. Our groups now share the same measurement units and the SAME sample standard deviation of two years.
+
+Speaker 1 {engaging numerical explanation}: But two years around a mean of three is a BIG relative spread. For the children, the CV is 66.7 percent.
+
+Speaker 1 {expressive contrast, articulate figures}: The older adults have a mean age of 55, and that SAME two-year standard deviation gives a CV of about 3.6 percent. |wow|
+
+Speaker 2 {warm, thoughtful and engaged}: Consider how different a two-year interval can be in early childhood compared with a much later stage of life. Both the absolute variability and the relative variability provide useful information.
+
+Speaker 2 {energetic, helpful podcast recap}: Let's organize our toolbox. Range describes the extent from the smallest to the largest observation. <short pause> IQR describes the central portion and is useful when the extremes may distort the total span.
+
+Speaker 2 {engaged, rhythmic summary}: Mean absolute deviation describes average distance from the mean. Variance measures squared dispersion, standard deviation brings it back to the original units, <breath> and the CV expresses spread RELATIVE to the mean.
+
+Speaker 1 {friendly, playful aside}: <chuckle> If you're taking a screenshot of one slide today, this would be a very good candidate.
+
+Speaker 2 {warm and encouraging, actionable emphasis}: Keep the columns for UNITS, SENSITIVITY to outliers, and INTERPRETATION in mind. Those are the clues for choosing a statistic for your own study.
+
+Speaker 2 {warm mentor, practical and inviting}: Before you calculate anything, INSPECT the distribution. <short pause> If it's reasonably symmetric and there are no influential outliers, reporting the mean alongside the standard deviation makes good use of the available data.
+
+Speaker 1 {genuinely curious follow-up}: And if you have a long tail of unusual observations or a very skewed distribution?
+
+Speaker 2 {helpful, decisive, friendly}: Report the MEDIAN and IQR to describe the center and spread of the main body of the data.
+
+Speaker 1 {engaged, inquisitive, pivots to another application}: What if we're comparing the consistency of body weight and body length, or groups whose mean values are very different?
+
+Speaker 2 {warm and confident, anticipatory}: Then the coefficient of variation can be a useful additional summary, provided the measurement scales and means suit a relative comparison. <breath> Let's apply these ideas to an example where we know the observations.
+
+Speaker 1 {curious, conversational case-study introduction}: During a health checkup, five adults have their serum cholesterol measured in milligrams per deciliter. Look at the individual measurements in the slide. There are considerable differences between patients.
+
+Speaker 2 {earnest, curious, audience-facing question}: So even if we have a group average, we'd like to know how much the individual measurements vary. <short pause> How can we express that variation in a meaningful unit for a health professional?
+
+Speaker 1 {upbeat, practical invitation}: Let's work through the measurements instead of jumping straight to a statistical summary.
+
+Speaker 1 {clear and supportive, purposeful numerical pacing}: Add the five cholesterol values and divide by five. <short pause> The mean is 214 milligrams per deciliter. We'll use that as the reference throughout the calculation.
+
+Speaker 1 {practical, precise contrast of signs}: The first patient's measurement is 260, so the deviation is POSITIVE 46. <short pause> The second patient's measurement is 160, a deviation of NEGATIVE 54.
+
+Speaker 2 {engaging explainer, warm confirmation of the reasoning}: These two patients illustrate the problem with using signed distances. One deviation is POSITIVE, the other NEGATIVE, even though both indicate differences from the mean.
+
+Speaker 1 {patient, rhythmic walkthrough, draws attention to totals}: The sum of all the signed deviations is ZERO. |right| But when we sum the absolute distances, we obtain 144. <short pause> When we sum the squared distances, we obtain 5,920. <breath> Remember those two totals. We'll use them in the next calculation.
+
+Speaker 1 {practical, energetic yet precise, gives calculations natural beats}: First, the range. Subtract the minimum of 160 from the maximum of 260, and we obtain 100 milligrams per deciliter. <short pause> Divide the sum of absolute deviations, 144, by five to get our MAD of 28.8.
+
+Speaker 2 {curious reminder, invites a response}: And for the variance, we're using a sample of patients. Which denominator did we need in that situation?
+
+Speaker 1 {confident, pleased to recall the rule}: The sample size MINUS ONE. That means dividing 5,920 by four, giving a variance of 1,480 in squared units.
+
+Speaker 1 {animated, precise, lets the clinical unit land}: Take the square root and we obtain a sample standard deviation of 38.47 milligrams per deciliter. <short pause> That's BACK in the clinical measurement units.
+
+Speaker 2 {warm, satisfied explanation}: Finally, express that standard deviation relative to the mean of 214. The CV is 17.98 percent. |uh-huh| Now we have several complementary descriptions of the same group.
+
+Speaker 2 {warm, thoughtful medical context, clear and focused}: Our sample standard deviation is roughly 38.5 milligrams per deciliter. That gives a health professional a sense of the absolute scale of differences around the group's mean.
+
+Speaker 1 {engaging and practically minded}: And the coefficient of variation is roughly 18 percent. It's another way to describe that scale of variation, this time in RELATION to the group's mean.
+
+Speaker 2 {earnest, warm and precise, emphasizes context}: The slide characterizes that relative variation as moderate. <short pause> The CLINICAL importance still depends on the individual measurements, the patients' circumstances, and the appropriate clinical criteria. The statistics help us describe the dispersion so we can ask more informed clinical questions.
+
+Speaker 1 {upbeat, welcoming return to opening scenario}: Time to get back to those bean plants from the beginning. A research team has grown them under two different lighting conditions and measured their stem heights.
+
+Speaker 1 {encouraging and conversational, sets a useful challenge}: Imagine you're advising a grower who wants to understand how the crops respond to the different conditions. You should consider how well the plants grow on average, and HOW CONSISTENTLY individual plants grow.
+
+Speaker 2 {warm mentor, inviting curiosity}: That's the distinction we've spent this lecture exploring. Use the observations in the slide to see what you can learn about the CENTER and SPREAD of a biological response.
+
+Speaker 1 {encouraging, clear procedural guidance}: Start by finding the arithmetic MEAN of each group. <short pause> Then use the sample standard deviation to describe the absolute dispersion of each set of heights.
+
+Speaker 2 {friendly, gently reminds of prior lesson}: Remember to use the SAMPLE variance formula when you calculate the standard deviation. The CV will help you assess dispersion in relation to the mean height.
+
+Speaker 1 {warm, practical encouragement}: You should then be able to recommend which condition best suits a grower who values predictable stem height. <breath> Justify your recommendation using the data and explain what the statistics mean BIOLOGICALLY.
+
+Speaker 2 {supportive, clear emphasis}: Make sure your argument addresses both parts of the question, average growth AND individual variation.
+
+Speaker 2 {warm, animated recap, friendly closing}: We've seen how measures of dispersion complement the mean and reveal differences that an average can hide. <breath> Whether you're working with plants, animals, or health measurements, describing variation is part of understanding the data.
+
+Speaker 1 {upbeat, sincere and friendly signoff}: Give the plant exercise a try. Thanks for spending a little time with us today!
+
+Speaker 2 {warm, friendly natural farewell}: See you in the next lecture.
