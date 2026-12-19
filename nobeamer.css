@@ -865,6 +865,13 @@ section:is(.cols-3, .cols-3-a) {
     column-gap: var(--padding-general);
 }
 
+/* Marp copies the slide class to the split-background layer: keep it out of the columns, or the photo
+   collapses to zero height */
+section[data-marpit-advanced-background="background"]:is(.cols-2, .cols-3, .cols-2-a, .cols-3-a) {
+    columns: auto;
+    height: 100% !important;
+}
+
 /* Slide title spans all columns */
 section:is(.cols-2, .cols-3, .cols-2-a, .cols-3-a) :is(h1, h2) {
     column-span: all;
