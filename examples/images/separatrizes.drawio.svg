@@ -1,0 +1,212 @@
+<svg host="65bd71144e" xmlns="http://www.w3.org/2000/svg" style="background: transparent; background-color: transparent;" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="401px" height="171px" viewBox="-0.5 -0.5 401 171" content="&lt;mxfile pages=&quot;1&quot;&gt;&lt;diagram id=&quot;separatrizes-diag&quot; name=&quot;Separatrizes&quot;&gt;1Zhbb5swGIZ/DVJ3M/kABi5DAu0uKrXrxS4nD9zEGsGpcZp0v34GTMIph1ZJUaMowq8P2N/rh8/BwtPl9lbS1eJeJCy1EEi2Fp5ZCNkO1r+F8FYJrkcqYS55UklwLzzxf8yIwKhrnrC81VAJkSq+aouxyDIWq5ZGpRSbdrNnkbbvuqJz1hOeYpr21V88UYtKdQjY63eMzxfmztgzFUtatzVCvqCJ2DQkHFp4KoVQ1dVyO2VpEbo6LFW/6EDtbl6SZeqcDjmbmz6vNF2b1SHHKr7l/NRbvWYp1lnCin7AwsFmwRV7WtG4qN1ok7X2zNN0KlIhyw6YgIkTTbQ+lzThekKNOhx4KCK6LldS/GWNGh1FHAbFaKLVIyo/Rjc7AqK6bKYJdbkfgnqFTCq2bUgmJLdMLJmSb7qJqa3tMrvTN8XN3moIjLZo2Gx7ZoeZ3TXfDbx3QF8YEw4agq5lCLZn2PeHDYEg8D04ZAhwfEL8cQ2B4zqCr+VIFAQRsocdiRw/BMGQIzPfdQEZ15GRGbGv5ojtooAMOxJCONPzH3AkCCHS8x7VETyiIy/wd8oz1jOl5wfLkkmRf3UpE7rDsQRQ1dT5tYhaQvNFaSY0hQeqFJOZVvSGAPaxQLKkldL7YZQspYq/tjP8UFBM1wfB9S0OPqLcTlhzsZYxM52aGfnEOPoB3B5IUTlnqjdQadFuOee69ocWYena9miFyPL0V0cB3JRkfTuCFjwPrVkQTqJwyHIfT51o1rMc9oGCoQ0mXaDqdhFd8rQI2x1LX5niMb1Q9nHalhDUI4sMgIXA4T10NljocmDtEvnXAqubaT4KVneca4KFToFV6Df3LOE0o5dAC0aT0BkynYShG7jnoAWIE9nkk9FC2DmFln8ttPDl0NqdyL4WWt0jw0fR6o5zTbTwKbRwgZZ7oZwVhRGeukOWR7OQeJNzwPKRDUD4yWDh8XIWf5G/y5csp9HK9cZQNVxxSvOcx3r9DeL2Yv/RhgmJYB+6787Au4i67WisQc9rGbI7570bNhcdH+hysBVODtP24/GnFspr0CKvvPYsHzUrymNksSE1lSDWkZeU5xegs7MD6hrzlD7nv9jVj45+O79B4vY4hO4QiOTdIOri/sVh5fb+5SsO/wM=&lt;/diagram&gt;&lt;/mxfile&gt;">
+    <defs>
+        <linearGradient x1="0%" y1="0%" x2="0%" y2="100%" id="drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_60a5fa_326eb7_-1-light-dark_3b82f6_4c89ec_-1-s-0">
+            <stop offset="0%" stop-color="#60A5FA" stop-opacity="1" style="stop-color: light-dark(rgb(96, 165, 250), rgb(50, 110, 183)); stop-opacity: 1;"/>
+            <stop offset="100%" stop-color="#3B82F6" stop-opacity="1" style="stop-color: light-dark(rgb(59, 130, 246), rgb(76, 137, 236)); stop-opacity: 1;"/>
+        </linearGradient>
+        <linearGradient x1="0%" y1="0%" x2="0%" y2="100%" id="drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_34d399_007947_-1-light-dark_10b981_029363_-1-s-0">
+            <stop offset="0%" stop-color="#34D399" stop-opacity="1" style="stop-color: light-dark(rgb(52, 211, 153), rgb(0, 121, 71)); stop-opacity: 1;"/>
+            <stop offset="100%" stop-color="#10B981" stop-opacity="1" style="stop-color: light-dark(rgb(16, 185, 129), rgb(2, 147, 99)); stop-opacity: 1;"/>
+        </linearGradient>
+        <linearGradient x1="0%" y1="0%" x2="0%" y2="100%" id="drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_fbbf24_7a4600_-1-light-dark_f59e0b_a25700_-1-s-0">
+            <stop offset="0%" stop-color="#FBBF24" stop-opacity="1" style="stop-color: light-dark(rgb(251, 191, 36), rgb(122, 70, 0)); stop-opacity: 1;"/>
+            <stop offset="100%" stop-color="#F59E0B" stop-opacity="1" style="stop-color: light-dark(rgb(245, 158, 11), rgb(162, 87, 0)); stop-opacity: 1;"/>
+        </linearGradient>
+        <linearGradient x1="0%" y1="0%" x2="0%" y2="100%" id="drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_f472b6_c3538d_-1-light-dark_e11d48_ff87ac_-1-s-0">
+            <stop offset="0%" stop-color="#F472B6" stop-opacity="1" style="stop-color: light-dark(rgb(244, 114, 182), rgb(195, 83, 141)); stop-opacity: 1;"/>
+            <stop offset="100%" stop-color="#E11D48" stop-opacity="1" style="stop-color: light-dark(rgb(225, 29, 72), rgb(255, 135, 172)); stop-opacity: 1;"/>
+        </linearGradient>
+    </defs>
+    <g>
+        <g>
+            <rect x="0" y="28" width="100" height="48" fill="url(#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_60a5fa_326eb7_-1-light-dark_3b82f6_4c89ec_-1-s-0)" stroke="#2563eb" pointer-events="all" style="fill: url(&quot;#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_60a5fa_326eb7_-1-light-dark_3b82f6_4c89ec_-1-s-0&quot;); stroke: light-dark(rgb(37, 99, 235), rgb(105, 158, 255));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 98px; height: 1px; padding-top: 52px; margin-left: 1px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #FFFFFF; ">
+                                <div style="display: inline-block; font-size: 12px; font-family: &quot;Helvetica&quot;; color: light-dark(#FFFFFF, #121212); line-height: 1.2; pointer-events: all; font-weight: bold; white-space: normal; word-wrap: normal; ">
+                                    25%
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="50" y="56" fill="#FFFFFF" font-family="&quot;Helvetica&quot;" font-size="12px" text-anchor="middle" font-weight="bold">
+                        25%
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <rect x="100" y="28" width="100" height="48" fill="url(#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_34d399_007947_-1-light-dark_10b981_029363_-1-s-0)" stroke="#059669" pointer-events="all" style="fill: url(&quot;#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_34d399_007947_-1-light-dark_10b981_029363_-1-s-0&quot;); stroke: light-dark(rgb(5, 150, 105), rgb(42, 167, 128));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 98px; height: 1px; padding-top: 52px; margin-left: 101px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #FFFFFF; ">
+                                <div style="display: inline-block; font-size: 12px; font-family: &quot;Helvetica&quot;; color: light-dark(#FFFFFF, #121212); line-height: 1.2; pointer-events: all; font-weight: bold; white-space: normal; word-wrap: normal; ">
+                                    25%
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="150" y="56" fill="#FFFFFF" font-family="&quot;Helvetica&quot;" font-size="12px" text-anchor="middle" font-weight="bold">
+                        25%
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <rect x="200" y="28" width="100" height="48" fill="url(#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_fbbf24_7a4600_-1-light-dark_f59e0b_a25700_-1-s-0)" stroke="#d97706" pointer-events="all" style="fill: url(&quot;#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_fbbf24_7a4600_-1-light-dark_f59e0b_a25700_-1-s-0&quot;); stroke: light-dark(rgb(217, 119, 6), rgb(197, 113, 16));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 98px; height: 1px; padding-top: 52px; margin-left: 201px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #FFFFFF; ">
+                                <div style="display: inline-block; font-size: 12px; font-family: &quot;Helvetica&quot;; color: light-dark(#FFFFFF, #121212); line-height: 1.2; pointer-events: all; font-weight: bold; white-space: normal; word-wrap: normal; ">
+                                    25%
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="250" y="56" fill="#FFFFFF" font-family="&quot;Helvetica&quot;" font-size="12px" text-anchor="middle" font-weight="bold">
+                        25%
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <rect x="300" y="28" width="100" height="48" fill="url(#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_f472b6_c3538d_-1-light-dark_e11d48_ff87ac_-1-s-0)" stroke="#be123c" pointer-events="all" style="fill: url(&quot;#drawio-svg-HuNm7nJy5H4LILEsOsSn-gradient-light-dark_f472b6_c3538d_-1-light-dark_e11d48_ff87ac_-1-s-0&quot;); stroke: light-dark(rgb(190, 18, 60), rgb(255, 154, 190));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 98px; height: 1px; padding-top: 52px; margin-left: 301px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #FFFFFF; ">
+                                <div style="display: inline-block; font-size: 12px; font-family: &quot;Helvetica&quot;; color: light-dark(#FFFFFF, #121212); line-height: 1.2; pointer-events: all; font-weight: bold; white-space: normal; word-wrap: normal; ">
+                                    25%
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="350" y="56" fill="#FFFFFF" font-family="&quot;Helvetica&quot;" font-size="12px" text-anchor="middle" font-weight="bold">
+                        25%
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <path d="M 100 16 L 100 168" fill="none" stroke="#2563eb" stroke-width="2" stroke-miterlimit="10" stroke-dasharray="8 8" pointer-events="stroke" style="stroke: light-dark(rgb(37, 99, 235), rgb(105, 158, 255));"/>
+        </g>
+        <g>
+            <rect x="70" y="0" width="60" height="20" rx="3" ry="3" fill="#dbeafe" stroke="#93c5fd" pointer-events="all" style="fill: light-dark(rgb(219, 234, 254), rgb(26, 39, 56)); stroke: light-dark(rgb(147, 197, 253), rgb(36, 79, 127));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 58px; height: 1px; padding-top: 10px; margin-left: 71px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #1E40AF; ">
+                                <div style="display: inline-block; font-size: 11px; font-family: &quot;Helvetica&quot;; color: light-dark(#1E40AF, #98b5ff); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
+                                    Q₁ (25%)
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="100" y="13" fill="#1E40AF" font-family="&quot;Helvetica&quot;" font-size="11px" text-anchor="middle">
+                        Q₁ (25%)
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <path d="M 200 16 L 200 168" fill="none" stroke="#059669" stroke-width="2" stroke-miterlimit="10" stroke-dasharray="8 8" pointer-events="stroke" style="stroke: light-dark(rgb(5, 150, 105), rgb(42, 167, 128));"/>
+        </g>
+        <g>
+            <rect x="155" y="0" width="90" height="20" rx="3" ry="3" fill="#d1fae5" stroke="#6ee7b7" pointer-events="all" style="fill: light-dark(rgb(209, 250, 229), rgb(4, 39, 21)); stroke: light-dark(rgb(110, 231, 183), rgb(0, 89, 47));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 88px; height: 1px; padding-top: 10px; margin-left: 156px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #065F46; ">
+                                <div style="display: inline-block; font-size: 11px; font-family: &quot;Helvetica&quot;; color: light-dark(#065F46, #72bfa9); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
+                                    Q₂ (Median)
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="200" y="13" fill="#065F46" font-family="&quot;Helvetica&quot;" font-size="11px" text-anchor="middle">
+                        Q₂ (Median)
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <path d="M 300 16 L 300 168" fill="none" stroke="#d97706" stroke-width="2" stroke-miterlimit="10" stroke-dasharray="8 8" pointer-events="stroke" style="stroke: light-dark(rgb(217, 119, 6), rgb(197, 113, 16));"/>
+        </g>
+        <g>
+            <rect x="270" y="0" width="60" height="20" rx="3" ry="3" fill="#fef3c7" stroke="#fde68a" pointer-events="all" style="fill: light-dark(rgb(254, 243, 199), rgb(39, 30, 0)); stroke: light-dark(rgb(253, 230, 138), rgb(61, 42, 0));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 58px; height: 1px; padding-top: 10px; margin-left: 271px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #92400E; ">
+                                <div style="display: inline-block; font-size: 11px; font-family: &quot;Helvetica&quot;; color: light-dark(#92400E, #e49e73); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
+                                    Q₃ (75%)
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="300" y="13" fill="#92400E" font-family="&quot;Helvetica&quot;" font-size="11px" text-anchor="middle">
+                        Q₃ (75%)
+                    </text>
+                </switch>
+            </g>
+        </g>
+        <g>
+            <path d="M 117.17 118 L 282.83 118" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-miterlimit="10" pointer-events="stroke" style="stroke: light-dark(rgb(99, 102, 241), rgb(130, 133, 252));"/>
+            <path d="M 110.79 118 L 119.29 113.75 L 117.17 118 L 119.29 122.25 Z" fill="#6366f1" stroke="#6366f1" stroke-width="2.5" stroke-miterlimit="10" pointer-events="all" style="fill: light-dark(rgb(99, 102, 241), rgb(130, 133, 252)); stroke: light-dark(rgb(99, 102, 241), rgb(130, 133, 252));"/>
+            <path d="M 289.21 118 L 280.71 122.25 L 282.83 118 L 280.71 113.75 Z" fill="#6366f1" stroke="#6366f1" stroke-width="2.5" stroke-miterlimit="10" pointer-events="all" style="fill: light-dark(rgb(99, 102, 241), rgb(130, 133, 252)); stroke: light-dark(rgb(99, 102, 241), rgb(130, 133, 252));"/>
+        </g>
+        <g>
+            <rect x="115" y="105" width="170" height="26" rx="3.9" ry="3.9" fill="#6366f1" stroke="none" pointer-events="all" style="fill: light-dark(rgb(99, 102, 241), rgb(130, 133, 252));"/>
+        </g>
+        <g>
+            <g transform="translate(-0.5 -0.5)">
+                <switch>
+                    <foreignObject style="overflow: visible; text-align: left;" pointer-events="none" width="100%" height="100%" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">
+                        <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; align-items: unsafe center; justify-content: unsafe center; width: 168px; height: 1px; padding-top: 118px; margin-left: 116px;">
+                            <div style="box-sizing: border-box; font-size: 0; text-align: center; color: #FFFFFF; ">
+                                <div style="display: inline-block; font-size: 11px; font-family: &quot;Helvetica&quot;; color: light-dark(#FFFFFF, #121212); line-height: 1.2; pointer-events: all; white-space: normal; word-wrap: normal; ">
+                                    IQR = Q₃ − Q₁ (middle 50%)
+                                </div>
+                            </div>
+                        </div>
+                    </foreignObject>
+                    <text x="200" y="121" fill="#FFFFFF" font-family="&quot;Helvetica&quot;" font-size="11px" text-anchor="middle">
+                        IQR = Q₃ − Q₁ (middle 50%)
+                    </text>
+                </switch>
+            </g>
+        </g>
+    </g>
+    <switch>
+        <g requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility"/>
+        <a transform="translate(0,-5)" xlink:href="https://www.drawio.com/doc/faq/svg-export-text-problems" target="_blank">
+            <text text-anchor="middle" font-size="10px" x="50%" y="100%">
+                Text is not SVG - cannot display
+            </text>
+        </a>
+    </switch>
+</svg>

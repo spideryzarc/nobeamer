@@ -26,8 +26,9 @@ Designed for the marathon rather than the sprint, it prioritizes visual warmth a
 
 Check out the compiled HTML examples included in this repository:
 
-- **[Theme Features Tour](https://spideryzarc.github.io/nobeamer/demo.marp.html)**
-- **[The Quadratic Formula](https://spideryzarc.github.io/nobeamer/bhaskara.marp.html)** (Applied example: Making math visual)
+- **[Theme Features Tour](https://spideryzarc.github.io/nobeamer/examples/demo.marp.html)**
+- **[The Quadratic Formula](https://spideryzarc.github.io/nobeamer/examples/bhaskara.marp.html)** (Applied example: Making math visual)
+- **[Measures of Dispersion](https://spideryzarc.github.io/nobeamer/examples/dispersion.marp.html)** (Applied example: Biostatistics lecture)
 
 For animated nobeamer decks, see the [Marp video direction skill](.agents/skills/marp-video-direction/SKILL.md) and its [preview and export guide](.agents/skills/marp-video-direction/references/usage.md).
 
