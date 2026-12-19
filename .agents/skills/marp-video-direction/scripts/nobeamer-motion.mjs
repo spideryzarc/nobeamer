@@ -74,9 +74,10 @@ function normalizeTransition(transition) {
 }
 
 // A movable side photo carries the eye between two photo slides; otherwise keep the workspace stationary with stage.
-export function chooseTransition({slide, transition, panel}, next) {
+export function chooseTransition({slide, transition, panel, photo}, next) {
   const {kind, duration} = normalizeTransition(transition);
   if (kind === 'none' || (!kind && slide === next.slide)) return undefined;
+  if (!kind && (photo || next.photo)) return {kind: 'dissolve', duration: 0.6};
   if (kind && kind !== 'morph') {
     return {kind, duration: duration ?? defaultTransitionSeconds[kind]};
   }

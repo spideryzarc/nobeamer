@@ -183,6 +183,41 @@ function defaultRevealEasing(effect) {
   return 'smooth';
 }
 
+// Chrome paints a row's background behind its cells but skips cells with hidden visibility. Table parts
+// therefore hide through opacity, and a row passes its reveal to its cells, so the background never moves.
+const restingState = {
+  visibility: '', opacity: '', clipPath: '', tx: 0, ty: 0, scale: 1, rotateX: 0, rotateZ: 0, filter: '',
+};
+
+function combineReveals(row, cell) {
+  const opacity = Number(row.opacity || 1) * Number(cell.opacity || 1);
+  return {
+    visibility: cell.visibility || row.visibility,
+    opacity: opacity < 1 ? String(opacity) : '',
+    clipPath: cell.clipPath || row.clipPath,
+    tx: row.tx + cell.tx,
+    ty: row.ty + cell.ty,
+    scale: row.scale * cell.scale,
+    rotateX: cell.rotateX || row.rotateX,
+    rotateZ: row.rotateZ + cell.rotateZ,
+    filter: [row.filter, cell.filter].filter(Boolean).join(' '),
+  };
+}
+
+function styleCell(cell, state) {
+  cell.style.visibility = state.visibility;
+  cell.style.opacity = state.opacity;
+  cell.style.clipPath = state.clipPath;
+  cell.style.translate = (state.tx || state.ty) ? `${state.tx}px ${state.ty}px` : '';
+  cell.style.scale = state.scale !== 1 ? String(state.scale) : '';
+  cell.style.transformOrigin = state.rotateX ? 'top center' : '';
+  cell.style.transform = [
+    state.rotateX && `perspective(900px) rotateX(${state.rotateX}deg)`,
+    state.rotateZ && `rotate(${state.rotateZ}deg)`,
+  ].filter(Boolean).join(' ');
+  cell.style.filter = state.filter;
+}
+
 function computeRevealState(element, effect, amount, typeInfo, travel, explicitVisible, easingUsed, drawNodes) {
   const state = {
     visibility: amount === 0 ? 'hidden' : (explicitVisible ? 'visible' : ''),
@@ -719,6 +754,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
     }
 
     // 1. Visibility (reveal/hide), transforms, and element-level highlights (pulse/glow)
+    const rowReveals = new Map();
     for (const [id, element] of targets) {
       const meta = elementMeta.get(id) ?? {id, kind: 'custom', parent: null};
       const initiallyVisible = scene.initialVisibility === 'visible' || meta.kind === 'bg-image';
@@ -799,6 +835,19 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         revealState = computeRevealState(
           element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible, easingUsed, drawMeta.get(id),
         );
+      }
+
+      if (element.matches('tr, td, th')) {
+        if (visAmount === 0) revealState = {...restingState, opacity: '0'};
+        if (element.matches('tr')) {
+          rowReveals.set(element, revealState);
+          for (const cell of element.cells) {
+            if (!targets.has(cell.dataset.elId)) styleCell(cell, revealState);
+          }
+          revealState = {...restingState, visibility: revealState.visibility};
+        } else if (rowReveals.has(element.parentElement)) {
+          revealState = combineReveals(rowReveals.get(element.parentElement), revealState);
+        }
       }
 
       // Accumulate transform / resetTransform
@@ -1271,7 +1320,7 @@ function Scene({scene, previous}) {
   return <div style={{...cover, overflow: 'hidden', background: deck.ground}}>
     {panel}
     {transitioning && <div style={outgoingStyle}>
-      <Slide scene={previous} frame={previous.end - previous.start - 1}
+      <Slide scene={previous} frame={previous.end - previous.start - 1 + (previous.photo ? frame : 0)}
         morphContent={movingPanel} stageContent={staging} stageExit={stageExit} offset={outgoingOffset} />
     </div>}
     <div style={incomingStyle}>

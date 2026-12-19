@@ -1,6 +1,6 @@
 ---
 name: marp-video-direction
-description: Decompose a nobeamer Marp deck into identified elements and author declarative .video.yaml timelines. Use for element inspection, timing, reveals/hides, camera zoom/pan, highlights, spotlights, transforms, transitions, optional narration cues, and reviewing or exporting the resulting Remotion composition.
+description: Decompose a nobeamer Marp deck into identified elements and author declarative .video.yaml timelines. Use for element inspection, timing, reveals/hides, camera zoom/pan, highlights, spotlights, transforms, transitions, optional narration cues, opening photo slideshows, and reviewing or exporting the resulting Remotion composition.
 ---
 
 # Direct a video from a Marp deck
@@ -101,6 +101,33 @@ scenes:
 - **Spotlight (`spotlight`, `clearSpotlight`)**: dims the rest of the slide (`dim`, `padding`, `radius`, `softness`, `duration`) around `target` IDs.
 - **Element motion (`transform`, `resetTransform`)**: animates `dx`, `dy`, `scale`, `rotate`, `duration`, and `easing` on elements cleanly alongside reveals.
 - **Transitions (`transition`)**: optional per outgoing scene (`stage`, `morph`, `sheet`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`). Without one, the renderer picks `morph` when both slides have a movable side photo and `stage` otherwise (keeping `--ground` stationary while side photos and content glide smoothly off and on).
+
+## Opening slideshow (optional)
+
+When the narration opens with informal talk before the lecture starts (a story, a question, a joke), consider covering it with a short photo slideshow instead of holding the cover slide. Photo scenes live only in the recipe, so the deck stays untouched:
+
+```yaml
+scenes:
+  - image: images/bean_shoots.jpg   # relative to the recipe
+    focus: [45, 60]                 # subject position in %, guides the crop and the slow push-in
+    end: "00:03.820"
+  - image: images/uniform_tray.jpg
+    end: "00:07.000"
+  - slide: cover-slide              # the last photo dissolves into the cover
+    end: "00:56.400"
+    actions:
+      - type: reveal
+        target: s1-bg-1
+        at: "00:07.700"
+        effect: split-settle
+```
+
+1. **Find the cut points.** Take them from the timed transcript: one photo per idea, about 2–4 s each, changing roughly 0.3 s before the phrase it illustrates. End the slideshow on the line that leads into the topic, and let the cover enter there.
+2. **Get the photos.** Use the `media-stock` skill when available. Search concrete nouns from the narration, compare the candidates in a contact sheet, and prefer photos that show what is being said. For a video to be published, use sources with a clear license (Unsplash, Pixabay, Wikimedia Commons), not general web image results. Download only when the user asked for it or approved the selection.
+3. **Keep them with the job.** Save the files in `scratch/nobeamer-video/<job>/images/` (landscape, at least 1280 px wide) with a `CREDITS.md` listing author, source, and page URL.
+4. **Open the cover with `split-settle`** about 0.7 s after its scene starts, once the dissolve ends: the cover photo appears in full screen, like one more photo, and then makes room for the title.
+
+Photo scenes push in slowly and dissolve (0.6 s) by default. They also work between slides, for example to introduce a case study. See [Photo scenes](references/usage.md#photo-scenes).
 
 ## Choreography & Pacing
 

@@ -78,6 +78,17 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `scenes[].customTargets` | Optional escape-hatch map `customId: "CSS selector"` for sub-elements not in `elements.yaml`. |
 | `scenes[].actions` | List of timeline actions. |
 
+### Photo scenes
+
+A scene with `image` instead of `slide` fills the frame with a photo that is not in the deck, such as an opening slideshow.
+
+| Field | Purpose |
+| --- | --- |
+| `scenes[].image` | Path to the photo, relative to the recipe and inside the project. Replaces `slide`. |
+| `scenes[].focus` | Optional `[x, y]` in percent (default `[50, 50]`): the point kept in view by the crop and approached by the push-in. |
+
+`start`, `end`, `duration`, `transition`, `cues`, and `actions` work as in slide scenes; `initialVisibility` and `customTargets` do not apply. The only target ID is `photo`, visible from the start. Without camera actions, the photo pushes in slowly to `1.1x` and keeps moving during the outgoing transition. Any `zoom`, `pan`, or `resetView` in the scene replaces that motion.
+
 ### Action Families & Defaults
 
 | `type` | Parameters & Defaults | Behavior |
@@ -166,7 +177,7 @@ The video ignores the deck's `transition` directive and CSS animations, using it
 | `dissolve` | `0.4s` | The next slide fades in. |
 | `none` | `0s` | Straight cut. |
 
-Without a `transition` setting, the renderer uses `morph` when both slides have a side photo that fills its panel, and `stage` otherwise.
+Without a `transition` setting, the renderer uses `morph` when both slides have a side photo that fills its panel, and `stage` otherwise. Into or out of a photo scene, the default is a `0.6s` `dissolve`.
 
 ## Export (Explicit request only)
 

@@ -1,3 +1,4 @@
+import {basename, extname} from 'node:path';
 import {loadPackage} from './dependencies.mjs';
 import {easings, effects, highlightKinds, transitionKinds} from './nobeamer-motion.mjs';
 
@@ -13,6 +14,8 @@ const allowedRootKeys = new Set(['source', 'narration', 'fps', 'scenes']);
 const allowedSceneKeys = new Set([
   'slide', 'start', 'end', 'duration', 'initialVisibility', 'transition', 'cues', 'customTargets', 'actions',
 ]);
+const allowedPhotoKeys = new Set(['image', 'focus', 'start', 'end', 'duration', 'transition', 'cues', 'actions']);
+const cameraTypes = new Set(['zoom', 'pan', 'resetView']);
 
 const actionSchemas = {
   reveal: ['type', 'target', 'at', 'on', 'effect', 'duration', 'easing', 'stagger'],
@@ -297,6 +300,17 @@ function parseAction(action, idx, {slide, cues, from, start, end, videoFps}) {
   }
 }
 
+// A photo scene fills the frame with an image that is not in the deck.
+function parsePhoto({image, focus = [50, 50]}, sceneIdx) {
+  const context = `Photo scene #${sceneIdx + 1}`;
+  if (typeof image !== 'string' || !image.trim()) throw new Error(`${context}: "image" must be a file path`);
+  if (!Array.isArray(focus) || focus.length !== 2) {
+    throw new Error(`${context}: "focus" must be [x, y] in percent`);
+  }
+  for (const value of focus) assertFiniteNumber(value, 'focus', context, {min: 0, max: 100});
+  return {image, focus};
+}
+
 export function readDirection(markup) {
   let doc;
   try {
@@ -326,8 +340,12 @@ export function readDirection(markup) {
     if (!isPlainObject(rawScene)) {
       throw new Error(`Scene #${sceneIdx + 1} must be a YAML mapping`);
     }
-    checkAllowedKeys(rawScene, allowedSceneKeys, `scene #${sceneIdx + 1}`);
-    const slide = rawScene.slide === undefined || rawScene.slide === null ? '' : String(rawScene.slide);
+    const photo = rawScene.image === undefined ? null : parsePhoto(rawScene, sceneIdx);
+    checkAllowedKeys(rawScene, photo ? allowedPhotoKeys : allowedSceneKeys,
+      `${photo ? 'photo ' : ''}scene #${sceneIdx + 1}`);
+    const slide = photo
+      ? basename(photo.image, extname(photo.image))
+      : rawScene.slide === undefined || rawScene.slide === null ? '' : String(rawScene.slide);
     const [from, to] = sceneRange({...rawScene, slide}, previousEnd, videoFps);
     const start = frameAt(from, videoFps);
     const end = frameAt(to, videoFps);
@@ -382,7 +400,15 @@ export function readDirection(markup) {
       .sort((a, b) => (a.frame - b.frame) || (a.order - b.order) || (a.subOrder - b.subOrder))
       .map(({order, subOrder, ...rest}) => rest);
 
-    return {slide, start, end, initialVisibility, transition, customTargets, actions, markers};
+    // The slow push-in outlasts the scene, so it keeps moving while the next one dissolves in.
+    if (photo && !actions.some(({type}) => cameraTypes.has(type))) {
+      actions.unshift({
+        type: 'pan', frame: 0, x: photo.focus[0], y: photo.focus[1], scale: 1.1,
+        duration: (end - start) / videoFps + 1, easing: 'linear',
+      });
+    }
+
+    return {slide, photo, start, end, initialVisibility, transition, customTargets, actions, markers};
   });
 
   if (scenes.at(-1).transition) {

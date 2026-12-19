@@ -173,6 +173,18 @@ export async function inspectDeck({markdownPath, project}) {
   };
 }
 
+// Same layers Marp builds for a full-bleed ![bg](photo), so the theme and the camera treat it like a slide.
+function photoSlide({width, height}, asset, [x, y]) {
+  const layer = (kind, content) => `<foreignObject width="${width}" height="${height}">` +
+    `<section data-marpit-advanced-background="${kind}">${content}</section></foreignObject>`;
+  const figure = `<figure data-el-id="photo" data-el-kind="bg-image" ` +
+    `style="background-image:url('${asset}');background-position:${x}% ${y}%;"></figure>`;
+  return `<svg data-marpit-svg="" viewBox="0 0 ${width} ${height}">` +
+    layer('background', '<div data-marpit-advanced-background-container="true" ' +
+      `data-marpit-advanced-background-direction="horizontal">${figure}</div>`) +
+    `${layer('content', '')}</svg>`;
+}
+
 // Without a build directory, every input is validated and nothing is written.
 export async function prepareDeck({directionPath, project, build}, track = () => {}) {
   track(directionPath);
@@ -225,6 +237,34 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
 
   const scenes = [];
   for (const scene of direction.scenes) {
+    if (scene.photo) {
+      const assets = new Set(themeAssets);
+      const filename = await copyAsset(scene.photo.image, dirname(directionPath));
+      assets.add(filename);
+      for (const action of scene.actions) {
+        const unknown = (action.targets ?? (action.target ? [action.target] : [])).find((id) => id !== 'photo');
+        if (unknown) throw new Error(`Unknown target "${unknown}" on photo "${scene.slide}". Available IDs: photo`);
+      }
+      scenes.push({
+        start: scene.start,
+        end: scene.end,
+        slide: scene.slide,
+        photo: true,
+        initialVisibility: scene.initialVisibility,
+        transition: scene.transition,
+        elements: [{id: 'photo', kind: 'bg-image', parent: null}],
+        actions: scene.actions.map((action) => ({
+          ...action,
+          ...(action.type === 'reveal' && action.effect === 'auto' ? {effect: 'fade'} : {}),
+          ...(action.type === 'highlight' && action.kind === 'auto' ? {kind: 'underline'} : {}),
+        })),
+        markers: scene.markers,
+        panel: null,
+        markup: `<div class="marpit">${photoSlide(size, `${assetToken}/${filename}`, scene.photo.focus)}</div>`,
+        assets: [...assets],
+      });
+      continue;
+    }
     const matching = slides.filter((s) => s.id === scene.slide || s.numericId === scene.slide);
     if (matching.length !== 1) throw new Error(`Slide must match exactly once: "${scene.slide}"`);
     const matched = matching[0];

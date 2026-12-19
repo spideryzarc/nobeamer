@@ -272,6 +272,54 @@ scenes:
   }
 });
 
+test('photo scenes open the video with images from outside the deck', {skip: skipReason}, async () => {
+  const {readDirection} = await import('../direction.mjs');
+  const {prepareDeck} = await import('../prepare.mjs');
+  const photo = (extra) => `source: deck.marp.md\nscenes:\n  - image: a.jpg\n    duration: "00:03.000"\n${extra}`;
+  assert.throws(() => readDirection(photo('    slide: "1"')), /Unknown property "slide" in photo scene/);
+  assert.throws(() => readDirection(photo('    focus: [50, 120]')), /"focus" must be <= 100/);
+
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-photo-'));
+  try {
+    const recipe = resolve(tempJob, 'intro.video.yaml');
+    const scenes = (target) => `
+source: ../../examples/bhaskara.marp.md
+scenes:
+  - image: ../../examples/images/light_desk.jpg
+    focus: [70, 40]
+    duration: "00:03.000"
+  - image: ../../examples/images/parabola_arch.png
+    duration: "00:02.000"
+    transition: wipe
+    actions:
+      - type: zoom
+        target: ${target}
+        at: "+00:00.500"
+  - slide: the-quadratic-formula
+    duration: "00:03.000"
+`;
+    await writeFile(recipe, scenes('photo'));
+    const build = resolve(tempJob, 'build');
+    await mkdir(resolve(build, 'src'), {recursive: true});
+    await prepareDeck({directionPath: recipe, project: repoRoot, build});
+    const {scenes: [first, second, slide]} = JSON.parse(await readFile(resolve(build, 'src/prepared.json'), 'utf8'));
+    assert.deepEqual(first.transition, {kind: 'dissolve', duration: 0.6});
+    // math-verified: a 3 s scene plus 1 s of overlap gives a 4 s push-in.
+    assert.deepEqual(first.actions, [
+      {type: 'pan', frame: 0, x: 70, y: 40, scale: 1.1, duration: 4, easing: 'linear'},
+    ]);
+    assert.match(first.markup, /data-el-id="photo"[^>]*background-position:70% 40%/);
+    assert.deepEqual(second.actions.map(({type}) => type), ['zoom'], 'own camera replaces the push-in');
+    assert.equal(second.transition.kind, 'wipe');
+    assert.equal(slide.photo, undefined);
+
+    await writeFile(recipe, scenes('s1-heading-1'));
+    await assert.rejects(prepareDeck({directionPath: recipe, project: repoRoot}), /Unknown target "s1-heading-1" on photo/);
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
+});
+
 test('prepareDeck validates YAML recipe against decomposed IDs without rendering', {skip: skipReason}, async () => {
   const {prepareDeck} = await import('../prepare.mjs');
   const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-job-'));
