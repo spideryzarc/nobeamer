@@ -55,7 +55,7 @@ function firstNonEmptyLine(text, max = 80) {
   return truncate(line, max);
 }
 
-function extractBackgroundUrl(style = '') {
+export function extractBackgroundUrl(style = '') {
   const match = style.match(/background-image\s*:\s*url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i);
   return (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim();
 }
@@ -141,10 +141,12 @@ export function decomposeSlide($, slideSvg, slideIndex) {
   slideSvg.find('section[data-marpit-advanced-background="background"] figure').each((_, node) => {
     const figure = $(node);
     const url = extractBackgroundUrl(figure.attr('style'));
-    register(figure, 'bg-image', {
+    const entry = register(figure, 'bg-image', {
       customId: `s${slideIndex}-bg-${nextNumber('bg-image')}`,
       text: url || 'background',
     });
+    const svg = figure.find('[data-video-svg-background] > svg').first();
+    if (svg.length) registerSvgParts(svg, entry);
   });
 
   function registerSvg(svgEl) {
@@ -155,7 +157,10 @@ export function decomposeSlide($, slideSvg, slideIndex) {
       defaultEffect: 'fade',
       text: truncate(svgTitle || `SVG diagram ${num}`),
     });
+    registerSvgParts(svgEl, svgEntry);
+  }
 
+  function registerSvgParts(svgEl, svgEntry) {
     const visualChildren = (parentEl) =>
       parentEl.children().toArray().filter((n) => svgVisualTags.has(n.tagName?.toLowerCase()));
 
@@ -195,10 +200,9 @@ export function decomposeSlide($, slideSvg, slideIndex) {
       const partEl = $(partNode);
       const label = svgLabel(partEl);
       const slug = slugify(label);
-      const partId = slug && !usedIds.has(slug)
-        ? `${svgEntry.id}-${slug}`
-        : `${svgEntry.id}-part-${partCounter++}`;
-      usedIds.add(slug || partId);
+      let partId = slug ? `${svgEntry.id}-${slug}` : '';
+      while (!partId || usedIds.has(partId)) partId = `${svgEntry.id}-part-${partCounter++}`;
+      usedIds.add(partId);
 
       const textNodes = partEl.is('text')
         ? [partEl.text()]
@@ -230,18 +234,28 @@ export function decomposeSlide($, slideSvg, slideIndex) {
       }
 
       if (tag === 'div' && el.hasClass('math-resolution')) {
-        const rows = el.find('g[data-mml-node="mtr"]').toArray();
+        const mathRows = el.find('g[data-mml-node="mtr"]').toArray();
+        const rowNumbers = new Map(mathRows.map((node, index) => [node, index + 1]));
+        let nextRow = mathRows.length + 1;
+        const rows = el.find('g[data-mml-node="mtr"], p, li').toArray().filter((node) => {
+          if (rowNumbers.has(node)) return true;
+          const block = $(node);
+          if (block.closest('mjx-container').length || block.find('g[data-mml-node="mtr"]').length) return false;
+          if (block.is('p') && block.closest('li').length) return false;
+          return meaningfulChildren($, block).length > 0;
+        });
         const entry = register(el, 'math-resolution', {
           customId: `s${slideIndex}-math-${nextNumber('math-resolution')}`,
           text: `${rows.length} formula row${rows.length === 1 ? '' : 's'}`,
         });
-        rows.forEach((rowNode, rowIdx) => {
+        rows.forEach((rowNode) => {
           const rowEl = $(rowNode);
+          const row = rowNumbers.get(rowNode) ?? nextRow++;
           register(rowEl, 'formula-row', {
             parent: entry.id,
-            customId: `${entry.id}-row-${rowIdx + 1}`,
+            customId: `${entry.id}-row-${row}`,
             defaultEffect: 'write',
-            text: `Row ${rowIdx + 1}`,
+            text: readableText($, rowEl) || `Row ${row}`,
           });
         });
         continue;
@@ -293,18 +307,27 @@ export function decomposeSlide($, slideSvg, slideIndex) {
       }
 
       if (tag === 'table') {
-        const rows = el.find('thead > tr, tbody > tr').toArray();
+        const rows = el.children('thead, tbody, tfoot').children('tr').toArray();
         const entry = register(el, 'table', {
           customId: `s${slideIndex}-table-${nextNumber('table')}`,
           text: `${rows.length} row${rows.length === 1 ? '' : 's'}`,
         });
         rows.forEach((trNode, trIdx) => {
           const trEl = $(trNode);
-          register(trEl, 'table-row', {
+          const row = register(trEl, 'table-row', {
             parent: entry.id,
             customId: `${entry.id}-row-${trIdx + 1}`,
             defaultEffect: 'fade',
             text: readableText($, trEl),
+          });
+          trEl.children('th, td').each((cellIndex, cellNode) => {
+            const cell = $(cellNode);
+            register(cell, 'table-cell', {
+              parent: row.id,
+              customId: `${row.id}-cell-${cellIndex + 1}`,
+              defaultEffect: 'fade',
+              text: readableText($, cell),
+            });
           });
         });
         continue;

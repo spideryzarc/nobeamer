@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, realpath, rename, writeFile} from 'node:fs/promises';
 import {dirname, extname, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {decomposeSlide} from './decompose.mjs';
+import {decomposeSlide, extractBackgroundUrl} from './decompose.mjs';
 import {loadPackage} from './dependencies.mjs';
 import {readDirection} from './direction.mjs';
 import {backgroundPanel, chooseTransition, themeEffect} from './nobeamer-motion.mjs';
@@ -14,15 +14,41 @@ const assetToken = '__MARPV_ASSETS__';
 const isRemoteOrFragment = (url) => /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(url);
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+function inlineBackground($, figure, svg) {
+  const style = figure.attr('style') ?? '';
+  const size = style.match(/(?:^|;)\s*background-size\s*:\s*([^;]+)/i)?.[1].trim() ?? 'cover';
+  const [, , viewWidth, viewHeight] = (svg.attr('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+  const dimension = (name) => Number(svg.attr(name)?.match(/^(\d+(?:\.\d+)?)(?:px)?$/)?.[1]);
+  const width = dimension('width') || viewWidth;
+  const height = dimension('height') || viewHeight;
+  if (!width || !height) return;
+  if (!svg.attr('viewBox')) svg.attr('viewBox', `0 0 ${width} ${height}`);
+
+  const ratio = width / height;
+  const [specifiedWidth, specifiedHeight = 'auto'] = size.split(/\s+/);
+  const viewportWidth = size === 'contain' ? `min(100cqw, calc(100cqh * ${ratio}))`
+    : size === 'cover' ? `max(100cqw, calc(100cqh * ${ratio}))`
+    : specifiedWidth === 'auto' && specifiedHeight === 'auto' ? `${width}px` : specifiedWidth;
+  // An absolute, size-contained wrapper matches Marp's centered background without changing the flex panel.
+  const wrapper = $('<div data-video-svg-background></div>').attr('style',
+    'position:absolute;inset:0;display:grid;place-items:center;container-type:size;overflow:hidden;');
+  const baseStyle = svg.attr('style') ?? '';
+  svg.attr('style', `${baseStyle};position:absolute;display:block;width:${viewportWidth};height:${specifiedHeight};aspect-ratio:${width}/${height};`);
+  figure.append(wrapper.append(svg));
+}
+
 async function inlineExternalSvgs($, slideSvg, slideIndex, markdownDir, project, track) {
   const section = slideSvg.find('section[data-marpit-advanced-background="content"]').first();
   const rootSection = section.length ? section : slideSvg.find('section').first();
   let svgCounter = 0;
 
-  for (const node of rootSection.find('img[src]').toArray()) {
-    const img = $(node);
-    if (img.attr('alt') === 'split') continue;
-    const src = img.attr('src');
+  const images = rootSection.find('img[src]').toArray();
+  const backgrounds = slideSvg.find('section[data-marpit-advanced-background="background"] figure').toArray();
+  for (const node of [...images, ...backgrounds]) {
+    const image = $(node);
+    const isBackground = image.is('figure');
+    if (image.attr('alt') === 'split') continue;
+    const src = isBackground ? extractBackgroundUrl(image.attr('style')) : image.attr('src');
     if (!src || isRemoteOrFragment(src)) continue;
     const rawPath = src.split(/[?#]/)[0];
     if (extname(rawPath).toLowerCase() !== '.svg') continue;
@@ -96,26 +122,32 @@ async function inlineExternalSvgs($, slideSvg, slideIndex, markdownDir, project,
       });
     }
 
-    const imgClass = img.attr('class');
+    rootSvg.attr('data-svg-source', src);
+    if (isBackground) {
+      inlineBackground($, image, rootSvg);
+      continue;
+    }
+
+    const imgClass = image.attr('class');
     if (imgClass) {
       rootSvg.attr('class', [rootSvg.attr('class'), imgClass].filter(Boolean).join(' '));
     }
-    const imgWidth = img.attr('width');
+    const imgWidth = image.attr('width');
     if (imgWidth) rootSvg.attr('width', imgWidth);
-    const imgHeight = img.attr('height');
+    const imgHeight = image.attr('height');
     if (imgHeight) rootSvg.attr('height', imgHeight);
-    const mergedStyle = [rootSvg.attr('style'), img.attr('style')].filter(Boolean).join(';');
-    if (mergedStyle) {
-      rootSvg.attr('style', mergedStyle);
-    } else if (!imgWidth && !imgHeight) {
-      rootSvg.attr('style', 'max-width:100%;height:auto;display:block;');
-    }
-    const alt = img.attr('alt');
+    const style = image.attr('style') ?? '';
+    const imgStyle = 'display:block;margin:0 auto;max-width:100%;box-sizing:content-box;';
+    const hasWidth = imgWidth || /(?:^|;)\s*width\s*:/i.test(style);
+    const hasHeight = imgHeight || /(?:^|;)\s*height\s*:/i.test(style);
+    const sizeStyle = hasHeight ? (hasWidth ? '' : 'width:auto;') : 'height:auto;';
+    const mergedStyle = [imgStyle, sizeStyle, rootSvg.attr('style'), style].filter(Boolean).join(';');
+    rootSvg.attr('style', mergedStyle);
+    const alt = image.attr('alt');
     if (alt && !rootSvg.attr('aria-label')) {
       rootSvg.attr('aria-label', alt);
     }
-    rootSvg.attr('data-svg-source', src);
-    img.replaceWith(rootSvg);
+    image.replaceWith(rootSvg);
   }
 }
 
@@ -272,6 +304,7 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
 
     const sceneElements = matched.elements.map((entry) => ({...entry}));
     const elementMap = new Map(sceneElements.map((entry) => [entry.id, entry]));
+    const aliases = new Map();
 
     for (const [id, selector] of scene.customTargets) {
       if (elementMap.has(id)) {
@@ -282,7 +315,8 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
         throw new Error(`Custom target "${id}" must match once on "${scene.slide}": ${selector}`);
       }
       if (target.attr('data-el-id')) {
-        throw new Error(`Custom target "${id}" already has ID "${target.attr('data-el-id')}" on "${scene.slide}"`);
+        aliases.set(id, {id: target.attr('data-el-id'), defaultEffect: themeEffect(target)});
+        continue;
       }
       target.attr('data-el-id', id);
       target.attr('data-el-kind', 'custom');
@@ -293,15 +327,48 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       elementMap.set(id, customEntry);
     }
 
-    const available = () => [...elementMap.keys()].join(', ');
-    for (const action of scene.actions) {
+    // Custom selectors can introduce additional ancestors, including between two cataloged elements.
+    slide.find('[data-el-id]').each((_, node) => {
+      const element = $(node);
+      const entry = elementMap.get(element.attr('data-el-id'));
+      if (entry) entry.parent = element.parent().closest('[data-el-id]').attr('data-el-id') ?? null;
+    });
+
+    const available = () => [...elementMap.keys(), ...aliases.keys()].join(', ');
+    const resolveTarget = (id) => aliases.get(id)?.id ?? id;
+    const targets = new Set();
+    const actions = scene.actions.map((original) => {
+      const action = {...original};
+      if (action.target) action.target = resolveTarget(action.target);
+      if (action.targets) action.targets = action.targets.map(resolveTarget);
       const refs = action.targets ?? (action.target ? [action.target] : []);
       for (const ref of refs) {
         if (!elementMap.has(ref)) {
           throw new Error(`Unknown target "${ref}" on slide "${scene.slide}". Available IDs: ${available()}`);
         }
+        targets.add(ref);
       }
-    }
+      if (action.type === 'reveal' && action.effect === 'auto') {
+        action.effect = aliases.get(original.target)?.defaultEffect ?? elementMap.get(action.target).defaultEffect;
+      }
+      if (action.type === 'highlight' && action.kind === 'auto') {
+        action.kind = elementMap.get(action.target)?.kind === 'card' ? 'lift' : 'underline';
+      }
+      return action;
+    });
+
+    let hasAnimatedBackground = false;
+    slide.find('[data-video-svg-background]').each((_, node) => {
+      const wrapper = $(node);
+      const hasTarget = wrapper.find('[data-el-id]').toArray().some((el) => targets.has($(el).attr('data-el-id')));
+      if (!hasTarget) {
+        wrapper.remove();
+        return;
+      }
+      const figure = wrapper.parent();
+      figure.attr('style', `${figure.attr('style')};position:relative;background-image:none;`);
+      hasAnimatedBackground = true;
+    });
 
     const assets = new Set(themeAssets);
     for (const node of slide.find('[src], [style]').toArray()) {
@@ -312,17 +379,6 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       if (style?.includes('url(')) element.attr('style', await linkCss(style, dirname(markdown), assets));
     }
 
-    const actions = scene.actions.map((action) => {
-      if (action.type === 'reveal' && action.effect === 'auto') {
-        return {...action, effect: elementMap.get(action.target).defaultEffect};
-      }
-      if (action.type === 'highlight' && action.kind === 'auto') {
-        const targetKind = elementMap.get(action.target)?.kind;
-        return {...action, kind: targetKind === 'card' ? 'lift' : 'underline'};
-      }
-      return action;
-    });
-
     scenes.push({
       start: scene.start,
       end: scene.end,
@@ -332,7 +388,7 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       elements: sceneElements.map(({id, kind, parent}) => ({id, kind, parent})),
       actions,
       markers: scene.markers,
-      panel: backgroundPanel(slide),
+      panel: hasAnimatedBackground ? null : backgroundPanel(slide),
       markup: `<div class="marpit">${$.html(slide)}</div>`,
       assets: [...assets],
     });

@@ -218,9 +218,9 @@ function styleCell(cell, state) {
   cell.style.filter = state.filter;
 }
 
-function computeRevealState(element, effect, amount, typeInfo, travel, explicitVisible, easingUsed, drawNodes) {
+function computeRevealState(element, effect, amount, typeInfo, travel, easingUsed, drawNodes) {
   const state = {
-    visibility: amount === 0 ? 'hidden' : (explicitVisible ? 'visible' : ''),
+    visibility: amount === 0 ? 'hidden' : 'inherit',
     opacity: '',
     clipPath: '',
     tx: 0,
@@ -509,6 +509,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
 
     const viewport = root.querySelector('.marpit');
     const targets = new Map([...root.querySelectorAll('[data-el-id]')].map((el) => [el.dataset.elId, el]));
+    const originalFilters = new Map([...targets].map(([id, el]) => [id, el.style.filter]));
 
     const overlay = document.createElementNS(svgNs, 'svg');
     overlay.setAttribute('data-video-overlay', '');
@@ -626,6 +627,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
 
     const splitMeta = new Map();
     for (const [id, el] of targets) {
+      if (el.dataset.elKind !== 'bg-image') continue;
       const bgSection = el.closest('section[data-marpit-advanced-background="background"][data-marpit-advanced-background-split]');
       if (!bgSection) continue;
       const rawSplit = bgSection.style.getPropertyValue('--marpit-advanced-background-split');
@@ -681,7 +683,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
     }
 
     layer.current = {
-      viewport, overlay, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
+      viewport, overlay, targets, originalFilters, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
       travel: new Map(), splitMeta, drawMeta, restBoxes: new Map(),
       contentSection, bgSection, pseudoSection, bgContainer, bgSide, isSpecialBg,
       contentOffsetX, backdrop, origPositions,
@@ -713,7 +715,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
 
   function applyMotion(refresh = false) {
     const {
-      viewport, overlay, targets, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
+      viewport, overlay, targets, originalFilters, highlights, maskGroup, blurEffect, spotlightRect, glyphs,
       travel, splitMeta, drawMeta, restBoxes,
       contentSection, bgSection, pseudoSection, bgContainer, bgSide, isSpecialBg,
       contentOffsetX, backdrop, origPositions,
@@ -764,43 +766,36 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
         splitInfo && visActions[0]?.type === 'reveal' && visActions[0]?.effect === 'split-settle',
       );
 
-      let visAmount = startsFullScreenSplit ? 0 : (initiallyVisible ? 1 : 0);
+      // A child without a reveal follows its parent until an explicit hide, including through nested rows.
+      const followsParent = meta.parent && !revealedIds.has(id);
+      let visAmount = startsFullScreenSplit ? 0 : (initiallyVisible || followsParent ? 1 : 0);
       let visEffect = startsFullScreenSplit ? 'split-settle' : 'fade';
-      let explicitVisible = initiallyVisible || startsFullScreenSplit;
       let easingUsed = 'smooth';
 
-      if (!initiallyVisible && meta.parent && !visActions.length && revealedIds.has(meta.parent)) {
-        // Child with no own reveal/hide inherits directly from its revealed parent.
-        visAmount = 1;
-        explicitVisible = false;
-      } else {
-        for (const action of visActions) {
-          if (frame < action.frame) break;
-          if (action.type === 'reveal') {
-            visEffect = action.effect;
-            easingUsed = action.easing ?? defaultRevealEasing(visEffect);
-            if (lateralEffect(visEffect) && (refresh || !travel.has(id))) {
-              element.style.translate = '';
-              if (element.matches('blockquote')) {
-                const section = element.closest('section');
-                const {x, w} = measure(element, section);
-                const distance = visEffect === 'from-left' ? x + w : section.clientWidth - x;
-                travel.set(id, Math.max(0, distance) + 12);
-              } else {
-                const width = element.offsetWidth ?? measure(element, viewport).w;
-                travel.set(id, Math.max(28, Number.isFinite(width) ? width : 120));
-              }
+      for (const action of visActions) {
+        if (frame < action.frame) break;
+        if (action.type === 'reveal') {
+          visEffect = action.effect;
+          easingUsed = action.easing ?? defaultRevealEasing(visEffect);
+          if (lateralEffect(visEffect) && (refresh || !travel.has(id))) {
+            element.style.translate = '';
+            if (element.matches('blockquote')) {
+              const section = element.closest('section');
+              const {x, w} = measure(element, section);
+              const distance = visEffect === 'from-left' ? x + w : section.clientWidth - x;
+              travel.set(id, Math.max(0, distance) + 12);
+            } else {
+              const width = element.offsetWidth ?? measure(element, viewport).w;
+              travel.set(id, Math.max(28, Number.isFinite(width) ? width : 120));
             }
-            const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? revealSeconds[visEffect] ?? 0.6)));
-            visAmount = motionProgress(frame, action.frame, durationFrames, fps, easingUsed);
-            explicitVisible = visEffect === 'split-settle' ? true : visAmount > 0;
-          } else {
-            visEffect = action.effect;
-            easingUsed = action.easing ?? 'smooth';
-            const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? 0.45)));
-            visAmount = 1 - motionProgress(frame, action.frame, durationFrames, fps, easingUsed);
-            explicitVisible = visEffect === 'split-settle' ? true : visAmount > 0;
           }
+          const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? revealSeconds[visEffect] ?? 0.6)));
+          visAmount = motionProgress(frame, action.frame, durationFrames, fps, easingUsed);
+        } else {
+          visEffect = action.effect;
+          easingUsed = action.easing ?? 'smooth';
+          const durationFrames = Math.max(1, Math.round(fps * (action.duration ?? 0.45)));
+          visAmount = 1 - motionProgress(frame, action.frame, durationFrames, fps, easingUsed);
         }
       }
 
@@ -817,7 +812,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
             : '';
         }
         revealState = {
-          visibility: 'visible',
+          visibility: 'inherit',
           opacity: '',
           clipPath: '',
           tx: 0,
@@ -833,7 +828,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
           if (splitInfo.container) splitInfo.container.style.boxShadow = '';
         }
         revealState = computeRevealState(
-          element, visEffect, visAmount, glyphs.get(id), travel.get(id), explicitVisible, easingUsed, drawMeta.get(id),
+          element, visEffect, visAmount, glyphs.get(id), travel.get(id), easingUsed, drawMeta.get(id),
         );
       }
 
@@ -959,7 +954,7 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       const totalRotateZ = revealState.rotateZ + pose.rotate;
 
       element.style.visibility = revealState.visibility;
-      element.style.opacity = revealState.opacity;
+      element.style.opacity = revealState.visibility === 'hidden' ? '0' : revealState.opacity;
       element.style.clipPath = revealState.clipPath;
       element.style.translate = (totalTx || totalTy) ? `${totalTx}px ${totalTy}px` : '';
       element.style.scale = totalScale !== 1 ? String(totalScale) : '';
@@ -978,7 +973,11 @@ function Slide({scene, frame, morphContent, stageContent = false, stageExit = 0,
       if (totalRotateZ) transformParts.push(`rotate(${totalRotateZ}deg)`);
       element.style.transform = transformParts.join(' ');
 
-      element.style.filter = [revealState.filter, ...highlightFilters].filter(Boolean).join(' ');
+      const originalFilter = originalFilters.get(id);
+      const motionFilters = [revealState.filter, ...highlightFilters].filter(Boolean);
+      element.style.filter = motionFilters.length
+        ? [originalFilter === 'none' ? '' : originalFilter, ...motionFilters].filter(Boolean).join(' ')
+        : originalFilter;
     }
 
     for (const {caret} of glyphs.values()) {

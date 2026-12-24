@@ -464,6 +464,57 @@ scenes:
   }
 });
 
+test('dispersion scenes expose formula steps, table cells, and SVG background parts', {skip: skipReason}, async () => {
+  const {inspectDeck, prepareDeck} = await import('../prepare.mjs');
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-dispersion-'));
+  try {
+    const markdownPath = resolve(repoRoot, 'examples/dispersion.marp.md');
+    const {slides} = await inspectDeck({markdownPath, project: repoRoot});
+    for (const index of [4, 7]) {
+      const part = slides[index - 1].elements.find(({kind}) => kind === 'svg-part');
+      assert.equal(part?.parent, `s${index}-bg-1`);
+    }
+    const byId = new Map(slides[9].elements.map((entry) => [entry.id, entry]));
+    assert.equal(byId.get('s10-math-1').children.length, 3);
+    assert.equal(byId.get('s10-math-1-row-1').parent, 's10-math-1');
+    assert.equal(byId.get('s10-table-1-row-1-cell-1').parent, 's10-table-1-row-1');
+    assert.ok(slides[19].elements.some(({id}) => id === 's20-math-1-row-1'));
+
+    const directionPath = resolve(tempJob, 'test.video.yaml');
+    await writeFile(directionPath, `
+source: ../../examples/dispersion.marp.md
+scenes:
+  - slide: 4
+    duration: "00:02.000"
+    actions:
+      - type: reveal
+        target: s4-bg-1-part-1
+        at: "+00:00.200"
+  - slide: 4
+    duration: "00:02.000"
+  - slide: 10
+    duration: "00:02.000"
+    customTargets:
+      header: "table thead th:first-child"
+      step: ".math-resolution > p:first-child"
+    actions:
+      - type: reveal
+        target: [header, step]
+        at: "+00:00.200"
+`);
+    await mkdir(resolve(tempJob, 'src'));
+    await prepareDeck({directionPath, project: repoRoot, build: tempJob});
+    const {scenes} = JSON.parse(await readFile(resolve(tempJob, 'src/prepared.json'), 'utf8'));
+    assert.match(scenes[0].markup, /background-image:none/);
+    assert.match(scenes[0].markup, /data-video-svg-background/);
+    assert.match(scenes[0].markup, /data-el-id="s4-bg-1-part-1"/);
+    assert.doesNotMatch(scenes[1].markup, /data-video-svg-background/);
+    assert.deepEqual(scenes[2].actions.map(({target}) => target), ['s10-table-1-row-1-cell-1', 's10-math-1-row-1']);
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
+});
+
 test('prepareDeck resolves default highlight kind to lift on card elements and underline elsewhere', {skip: skipReason}, async () => {
   const {inspectDeck, prepareDeck} = await import('../prepare.mjs');
   const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-card-hl-'));

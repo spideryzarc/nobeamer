@@ -30,18 +30,22 @@ node "$skill_dir/scripts/video.mjs" inspect examples/bhaskara.marp.md --out scra
 ```
 
 Generates a YAML (or `--format json`) inventory of every slide (`index`, `id`, `numericId`, `title`, `classes`) and every identified element (`id`, `kind`, `parent`, `children`, `defaultEffect`, `text`):
-- `bg-image`: split background `figure` (`sN-bg-1`, initially visible)
+- `bg-image`: Marp background `figure` (`sN-bg-1`, initially visible). Local SVG backgrounds also expose `svg-part` children (`sN-bg-1-<id>` or `sN-bg-1-part-1`). The scene uses the original CSS background until its recipe targets a part.
 - `heading`: `h1`–`h6` outside blockquotes (`sN-heading-1`)
 - `paragraph`: body paragraphs (`sN-p-1`)
 - `caption`: paragraphs with `[](#cap)` (`sN-caption-1`)
 - `formula`: standalone display math (`sN-formula-1`)
-- `math-resolution` and child `formula-row`s (`sN-math-1`, `sN-math-1-row-1`, ...)
+- `math-resolution` and child `formula-row`s (`sN-math-1`, `sN-math-1-row-1`, ...). Rows include MathJax alignment rows, paragraphs, and list items. MathJax rows keep their existing numbers in mixed blocks.
 - `list` and child `list-item`s (`sN-list-1`, `sN-list-1-item-1`, ...)
-- `table` and child `table-row`s (`sN-table-1`, `sN-table-1-row-1`, ...)
+- `table`, child `table-row`s (`sN-table-1-row-1`), and header or data `table-cell`s (`sN-table-1-row-1-cell-1`).
 - `code`: `pre` or `.code-scroll` (`sN-code-1`)
 - `card` and child `card-tag`, `postit`, `alert`, `success`, `dark-block`, `quote` (`sN-card-1`, `sN-card-1-tag`, `sN-postit-1`, ...)
 - `svg` and child `svg-part` (`sN-svg-1`, `sN-svg-1-<id>`, `sN-svg-1-part-1`, ...): both inline `<svg>` and local `.svg` images (`![alt](diagram.svg)`) are automatically inlined (with prefixed `<defs>` IDs) and decomposed into animatable named/structural parts. SVGs with more than `40` unnamed visual nodes only register named parts (or only the parent `svg` if none are named).
 - `image`: inline/standalone raster images excluding `![split]()` (`sN-image-1`)
+
+A child with its own `reveal` appears once both its animation and the visibility of its ancestors allow it. If the child has no `reveal`, it follows its parent until it receives a `hide`.
+
+Inline diagrams use the dimensions Marp emits for the image, the same column width limit, and the image's original filters. Marp interprets a bare percentage such as `90%` as a background size in `![bg ...]` but drops it from a foreground image.
 
 ## Check
 
@@ -75,7 +79,7 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `scenes[].initialVisibility` | `hidden` (default: content starts hidden) or `visible`. |
 | `scenes[].transition` | Optional outgoing transition: `stage`, `morph`, `sheet`, `wipe`, `dissolve`, `none`, or `{ kind, duration }`. |
 | `scenes[].cues` | Optional map `cueId: "MM:SS.mmm"` (or `"+MM:SS.mmm"`), adding markers in Studio. |
-| `scenes[].customTargets` | Optional escape-hatch map `customId: "CSS selector"` for sub-elements not in `elements.yaml`. |
+| `scenes[].customTargets` | Optional map `customId: "CSS selector"`. Use it for elements outside the catalog. Selectors that match an already cataloged element act as aliases. |
 | `scenes[].actions` | List of timeline actions. |
 
 ### Photo scenes
