@@ -3,8 +3,10 @@ import {
   Composition,
   Easing,
   Html5Audio,
+  Img,
   interpolate,
   Marker,
+  OffthreadVideo,
   registerRoot,
   Sequence,
   spring,
@@ -1262,6 +1264,79 @@ function MovingPanel({from, to, left, right, amount}) {
   </div>;
 }
 
+function CallLayout({calls, frame, fps, children}) {
+  const call = calls.find(({start, end}) => frame >= start && frame < end);
+  let amount = 0;
+  let speaker;
+  let cameraOff = [];
+  if (call) {
+    const lastFrame = call.end - 1;
+    const zoomFrames = Math.max(1, Math.min(Math.round(fps * 0.52), Math.floor((lastFrame - call.start) / 2)));
+    const enter = progress(frame, call.start, zoomFrames, Easing.out(Easing.cubic));
+    const exit = 1 - progress(frame, lastFrame - zoomFrames, zoomFrames, Easing.inOut(Easing.cubic));
+    amount = Math.min(enter, exit);
+    for (const change of call.changes) {
+      if (change.frame > frame) break;
+      if (change.speaker !== undefined) speaker = change.speaker;
+      if (change.cameraOff !== undefined) cameraOff = change.cameraOff;
+    }
+  }
+  // math-verified: the slide's settled right edge is at 80.5% and the card rail starts at 82.5%.
+  const scale = 1 - 0.21 * amount;
+  const railWidth = deck.width * 0.16;
+  const cardHeight = Math.min(railWidth * 0.7, deck.height * 0.38);
+  const corner = Math.min(deck.height * 0.018, railWidth * 0.07);
+  const nameSize = Math.min(deck.height * 0.02, railWidth * 0.09);
+  const cardOpacity = interpolate(amount, [0.78, 1], [0, 1], {extrapolateLeft: 'clamp'});
+  const mediaStyle = {...cover, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 38%'};
+  return <div style={{...cover, overflow: 'hidden', background: deck.ground}}>
+    <div style={{...cover, background: '#10141b', opacity: amount}} />
+    <div data-call-slide style={{
+      ...cover, overflow: 'hidden', borderRadius: corner * amount, transformOrigin: 'top left',
+      transform: amount ? `translate(${deck.width * 0.015 * amount}px, ${deck.height * (1 - scale) / 2}px) scale(${scale})` : undefined,
+    }}>
+      {children}
+    </div>
+    {call && <aside data-call-cards style={{
+      position: 'absolute', right: '1.5%', top: '50%', width: railWidth, opacity: cardOpacity,
+      transform: `translate(${(1 - cardOpacity) * corner}px, -50%)`,
+      display: 'grid', gap: corner * 0.7, font: `600 ${nameSize}px "Josefin Sans", sans-serif`, color: '#f1f5f8',
+    }}>
+      {call.participants.map(({id, name, portrait, avatar}) => {
+        const off = cameraOff.includes(id);
+        const clip = !off && call.clips.find(entry =>
+          entry.participant === id && frame >= entry.start && frame < entry.end);
+        const speaking = speaker === id;
+        return <div key={id} data-call-participant={id} data-camera={off ? 'off' : 'on'}
+          data-speaking={speaking} style={{
+            position: 'relative', height: cardHeight, overflow: 'hidden', borderRadius: corner,
+            background: '#242d3b', boxShadow: `inset 0 0 0 1px #4b5c69`,
+          }}>
+          {off ? <Img src={staticFile(`deck-assets/${avatar}`)} style={{
+            position: 'absolute', width: cardHeight * 0.55, height: cardHeight * 0.55, left: '50%', top: '43%',
+            transform: 'translate(-50%, -50%)', borderRadius: '50%', objectFit: 'cover',
+          }} /> : clip ? (
+            <Sequence key={clip.start} from={clip.start} durationInFrames={clip.end - clip.start} layout="none"
+              showInTimeline={false}>
+              <OffthreadVideo muted src={staticFile(`deck-assets/${clip.asset}`)}
+                trimBefore={clip.trimBefore} style={mediaStyle} />
+            </Sequence>
+          ) : <Img src={staticFile(`deck-assets/${portrait}`)} style={mediaStyle} />}
+          <div style={{
+            position: 'absolute', bottom: 0, left: 0, right: 0, padding: corner * 0.65,
+            display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: corner * 0.25,
+            alignItems: 'baseline', background: off ? '#242d3b' : 'linear-gradient(transparent, #10141beb)',
+          }}>
+            <span>{name}</span>
+            {off && <small style={{fontSize: '0.75em', color: '#d2dbe6'}}>Câmera desligada</small>}
+          </div>
+          {speaking && <div style={{...cover, border: `${Math.max(1, deck.height * 0.003)}px solid #c8f393`, borderRadius: corner}} />}
+        </div>;
+      })}
+    </aside>}
+  </div>;
+}
+
 function Scene({scene, previous}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -1316,7 +1391,7 @@ function Scene({scene, previous}) {
       ? {...cover, clipPath: `inset(0 ${100 * (1 - amount)}% 0 0)`}
       : {...cover, opacity: amount};
   }
-  return <div style={{...cover, overflow: 'hidden', background: deck.ground}}>
+  const slide = <div style={{...cover, overflow: 'hidden', background: deck.ground}}>
     {panel}
     {transitioning && <div style={outgoingStyle}>
       <Slide scene={previous} frame={previous.end - previous.start - 1 + (previous.photo ? frame : 0)}
@@ -1331,6 +1406,7 @@ function Scene({scene, previous}) {
       width: 8, background: '#0784ba', opacity: Math.sin(Math.PI * amount),
     }} />}
   </div>;
+  return scene.calls ? <CallLayout calls={scene.calls} frame={frame} fps={fps}>{slide}</CallLayout> : slide;
 }
 
 function Video() {

@@ -10,9 +10,9 @@ const YAML = yamlPkg.default ?? yamlPkg;
 
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
-const allowedRootKeys = new Set(['source', 'narration', 'fps', 'scenes']);
+const allowedRootKeys = new Set(['source', 'narration', 'fps', 'scenes', 'participants']);
 const allowedSceneKeys = new Set([
-  'slide', 'start', 'end', 'duration', 'initialVisibility', 'transition', 'cues', 'customTargets', 'actions',
+  'slide', 'start', 'end', 'duration', 'initialVisibility', 'transition', 'cues', 'customTargets', 'actions', 'calls',
 ]);
 const allowedPhotoKeys = new Set(['image', 'focus', 'start', 'end', 'duration', 'transition', 'cues', 'actions']);
 const cameraTypes = new Set(['zoom', 'pan', 'resetView']);
@@ -311,6 +311,92 @@ function parsePhoto({image, focus = [50, 50]}, sceneIdx) {
   return {image, focus};
 }
 
+function requiredText(value, name, context) {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${context}: "${name}" must be a non-empty string`);
+  return value;
+}
+
+function checkedList(value, name, context) {
+  if (!Array.isArray(value)) throw new Error(`${context}: "${name}" must be a list`);
+  return value;
+}
+
+function parseParticipants(raw = {}) {
+  if (!isPlainObject(raw)) throw new Error('"participants" must be a mapping of IDs to participant details');
+  return new Map(Object.entries(raw).map(([id, participant]) => {
+    const context = `Participant "${id}"`;
+    requiredText(id, 'ID', context);
+    if (!isPlainObject(participant)) throw new Error(`${context} must be a mapping`);
+    checkAllowedKeys(participant, new Set(['name', 'portrait', 'avatar']), context);
+    const name = requiredText(participant.name, 'name', context);
+    const portrait = requiredText(participant.portrait, 'portrait', context);
+    const avatar = requiredText(participant.avatar, 'avatar', context);
+    return [id, {id, name, portrait, avatar}];
+  }));
+}
+
+function parseCalls(rawCalls, {slide, cues, participants, from, to, start, videoFps}) {
+  const context = `Calls on slide "${slide}"`;
+  const time = (value, label, where) => {
+    const spec = cues.get(value) ?? requiredText(value, label, where);
+    const ms = spec.startsWith('+') ? from + millisecondsAt(spec.slice(1)) : millisecondsAt(spec);
+    if (ms < from || ms > to) throw new Error(`${where}: "${label}" falls outside slide "${slide}"`);
+    return frameAt(ms, videoFps) - start;
+  };
+  const calls = checkedList(rawCalls, 'calls', context).map((call, index) => {
+    const where = `Call #${index + 1} on slide "${slide}"`;
+    if (!isPlainObject(call)) throw new Error(`${where} must be a mapping`);
+    checkAllowedKeys(call, new Set(['from', 'to', 'participants', 'changes', 'clips']), where);
+    const begin = time(call.from, 'from', where);
+    const end = time(call.to, 'to', where);
+    if (end - begin < 3) throw new Error(`${where} must span at least three frames`);
+    const ids = checkedList(call.participants, 'participants', where);
+    if (ids.length !== 2 || new Set(ids).size !== 2 || ids.some(id => !participants.has(id))) {
+      throw new Error(`${where} requires two distinct participant IDs declared at the root`);
+    }
+    const changes = checkedList(call.changes ?? [], 'changes', where).map((change, index) => {
+      const label = `${where} change #${index + 1}`;
+      if (!isPlainObject(change)) throw new Error(`${label} must be a mapping`);
+      checkAllowedKeys(change, new Set(['at', 'speaker', 'cameraOff']), label);
+      const frame = time(change.at, 'at', label);
+      if (frame < begin || frame >= end) throw new Error(`${label} falls outside the call`);
+      const {speaker, cameraOff} = change;
+      if (speaker !== undefined && speaker !== null && !ids.includes(speaker)) {
+        throw new Error(`${label}: unknown speaker "${speaker}" for this call`);
+      }
+      if (cameraOff !== undefined && checkedList(cameraOff, 'cameraOff', label).some(id => !ids.includes(id))) {
+        throw new Error(`${label}: "cameraOff" contains an ID outside this call`);
+      }
+      if (speaker === undefined && cameraOff === undefined) throw new Error(`${label} requires speaker or cameraOff`);
+      return {frame, speaker, cameraOff};
+    }).sort((a, b) => a.frame - b.frame);
+    const clips = checkedList(call.clips ?? [], 'clips', where).map((clip, index) => {
+      const label = `${where} clip #${index + 1}`;
+      if (!isPlainObject(clip)) throw new Error(`${label} must be a mapping`);
+      checkAllowedKeys(clip, new Set(['participant', 'file', 'from', 'to', 'offset']), label);
+      const {participant} = clip;
+      if (!ids.includes(participant)) throw new Error(`${label}: unknown participant "${participant}" for this call`);
+      const file = requiredText(clip.file, 'file', label);
+      const start = time(clip.from, 'from', label);
+      const stop = time(clip.to, 'to', label);
+      if (start < begin || stop > end || stop <= start) throw new Error(`${label} must have positive duration inside the call`);
+      const trimBefore = clip.offset === undefined ? 0 : frameAt(millisecondsAt(clip.offset), videoFps);
+      return {participant, file, start, end: stop, trimBefore};
+    }).sort((a, b) => a.start - b.start);
+    for (const id of ids) {
+      const selected = clips.filter(clip => clip.participant === id);
+      if (selected.some((clip, index) => index > 0 && selected[index - 1].end > clip.start)) {
+        throw new Error(`${where}: overlapping clips for "${id}"`);
+      }
+    }
+    return {start: begin, end, ids, changes, clips};
+  }).sort((a, b) => a.start - b.start);
+  if (calls.some((call, index) => index > 0 && calls[index - 1].end > call.start)) {
+    throw new Error(`${context} must not overlap`);
+  }
+  return calls;
+}
+
 export function readDirection(markup) {
   let doc;
   try {
@@ -334,6 +420,7 @@ export function readDirection(markup) {
   if (!Array.isArray(doc.scenes) || !doc.scenes.length) {
     throw new Error('The deck needs a non-empty "scenes" list');
   }
+  const participants = parseParticipants(doc.participants);
 
   let previousEnd = 0;
   const scenes = doc.scenes.map((rawScene, sceneIdx) => {
@@ -408,11 +495,13 @@ export function readDirection(markup) {
       });
     }
 
-    return {slide, photo, start, end, initialVisibility, transition, customTargets, actions, markers};
+    const calls = rawScene.calls === undefined ? [] : parseCalls(rawScene.calls,
+      {slide, cues, participants, from, to, start, videoFps});
+    return {slide, photo, start, end, initialVisibility, transition, customTargets, actions, markers, calls};
   });
 
   if (scenes.at(-1).transition) {
     throw new Error('A transition requires a following scene');
   }
-  return {source: doc.source, narration: doc.narration ?? null, fps: videoFps, scenes};
+  return {source: doc.source, narration: doc.narration ?? null, fps: videoFps, scenes, participants};
 }

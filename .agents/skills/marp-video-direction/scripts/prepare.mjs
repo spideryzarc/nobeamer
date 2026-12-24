@@ -379,6 +379,23 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       if (style?.includes('url(')) element.attr('style', await linkCss(style, dirname(markdown), assets));
     }
 
+    const recipeDir = dirname(directionPath);
+    const calls = [];
+    for (const {ids, clips, ...call} of scene.calls) {
+      const participants = [];
+      for (const id of ids) {
+        const profile = direction.participants.get(id);
+        const portrait = await copyAsset(profile.portrait, recipeDir);
+        const avatar = await copyAsset(profile.avatar, recipeDir);
+        assets.add(portrait);
+        assets.add(avatar);
+        participants.push({...profile, portrait, avatar});
+      }
+      const linkedClips = [];
+      for (const {file, ...clip} of clips) linkedClips.push({...clip, asset: await copyAsset(file, recipeDir)});
+      calls.push({...call, participants, clips: linkedClips});
+    }
+
     scenes.push({
       start: scene.start,
       end: scene.end,
@@ -387,6 +404,7 @@ export async function prepareDeck({directionPath, project, build}, track = () =>
       transition: scene.transition,
       elements: sceneElements.map(({id, kind, parent}) => ({id, kind, parent})),
       actions,
+      ...(calls.length ? {calls} : {}),
       markers: scene.markers,
       panel: hasAnimatedBackground ? null : backgroundPanel(slide),
       markup: `<div class="marpit">${$.html(slide)}</div>`,

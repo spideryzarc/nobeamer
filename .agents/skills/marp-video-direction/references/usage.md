@@ -74,6 +74,7 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `source` | Relative path to `.marp.md` deck. |
 | `narration` | Optional relative path to audio file (`null` if silent). |
 | `fps` | Frame rate (default `30`). |
+| `participants` | Optional ID map with a display name, camera-on portrait, and camera-off avatar per participant. |
 | `scenes[].slide` | Marp heading ID or numeric slide ID. |
 | `scenes[].duration` / `end` | Required (mutually exclusive). Scenes are contiguous from `"00:00.000"`, so `start` is optional. |
 | `scenes[].initialVisibility` | `hidden` (default: content starts hidden) or `visible`. |
@@ -81,6 +82,7 @@ Open the URL printed in the terminal and select **MarpVideo**. Saving the recipe
 | `scenes[].cues` | Optional map `cueId: "MM:SS.mmm"` (or `"+MM:SS.mmm"`), adding markers in Studio. |
 | `scenes[].customTargets` | Optional map `customId: "CSS selector"`. Use it for elements outside the catalog. Selectors that match an already cataloged element act as aliases. |
 | `scenes[].actions` | List of timeline actions. |
+| `scenes[].calls` | Optional list of video-call appearances within a slide scene. |
 
 ### Photo scenes
 
@@ -92,6 +94,58 @@ A scene with `image` instead of `slide` fills the frame with a photo that is not
 | `scenes[].focus` | Optional `[x, y]` in percent (default `[50, 50]`): the point kept in view by the crop and approached by the push-in. |
 
 `start`, `end`, `duration`, `transition`, `cues`, and `actions` work as in slide scenes; `initialVisibility` and `customTargets` do not apply. The only target ID is `photo`, visible from the start. Without camera actions, the photo pushes in slowly to `1.1x` and keeps moving during the outgoing transition. Any `zoom`, `pan`, or `resetView` in the scene replaces that motion.
+
+### Video-call appearances
+
+Use a call in a slide scene to shrink the shared slide and show two participant cards beside it. The slide keeps its own animations and returns to full frame before the call ends. Keep the entrance and exit on the same slide for a continuous zoom.
+
+<!-- math-verified: at 30 fps the example scene is 240 frames, the call is [30,180), Jori starts at 30, Laomedeia at 90, and the optional clip offset is 8 frames. -->
+```yaml
+source: ../../../deck.marp.md
+participants:
+  jori:
+    name: Jori
+    portrait: assets/jori-portrait.jpg
+    avatar: assets/jori-cat.png
+  laomedeia:
+    name: Laomedeia
+    portrait: assets/laomedeia-portrait.jpg
+    avatar: assets/laomedeia-magical-girl.png
+scenes:
+  - slide: cover-slide
+    initialVisibility: visible
+    duration: "00:08.000"
+    cues:
+      check-in: "+00:01.000"
+      reply: "+00:03.000"
+      back-to-slide: "+00:06.000"
+    calls:
+      - from: check-in
+        to: back-to-slide
+        participants: [jori, laomedeia]
+        changes:
+          - at: check-in
+            speaker: jori
+            cameraOff: [jori, laomedeia]
+          - at: reply
+            speaker: laomedeia
+            cameraOff: [jori]
+        # Add clips only for selected moments after previewing.
+        # clips:
+        #   - participant: laomedeia
+        #     file: assets/laomedeia-reply.webm
+        #     from: reply
+        #     to: "+00:04.500"
+        #     offset: "00:00.250"
+```
+
+| Field | Behavior |
+| --- | --- |
+| `participants.<id>` | Each entry has a `name`, a camera-on `portrait`, and a camera-off `avatar`. Image and clip paths are relative to the recipe and must resolve inside the deck project. |
+| `calls[].from` / `to` | Boundaries include the zoom in both directions. Use scene cue IDs or quoted absolute or scene-relative times. Calls on the same slide have disjoint intervals. |
+| `calls[].participants` | Two distinct IDs from the root map, in display order. |
+| `calls[].changes[]` | `at` takes a cue ID or time. `speaker` sets the highlighted card and `null` clears it. `cameraOff` replaces the list of cards that show profile icons, and `[]` turns both cameras on. Omitted fields retain their current state. A call starts with both cameras on and no speaker highlighted, unless a change at `from` sets them. |
+| `calls[].clips[]` | Optional `participant`, `file`, `from`, `to`, and source `offset` (default `"00:00.000"`). Supply a browser-compatible clip long enough to cover the scheduled interval after the offset. Its audio is muted. Camera-off status shows the profile icon, and a camera-on card outside the clip interval shows the portrait. |
 
 ### Action Families & Defaults
 

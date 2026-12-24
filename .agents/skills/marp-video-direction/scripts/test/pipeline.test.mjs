@@ -189,6 +189,73 @@ test('direction.mjs rejects invalid schemas, actions, cues, easings, and transit
   assert.throws(() => readDirection('source: deck.marp.md\nscenes:\n  - slide: "1"\n    duration: "00:03.000"\n    cues:\n      late: "+00:03.500"'), /outside slide/);
 });
 
+test('call recipes resolve scene-relative changes and assets and reject invalid windows', {skip: skipReason}, async () => {
+  const [{readDirection}, {prepareDeck}] = await Promise.all([import('../direction.mjs'), import('../prepare.mjs')]);
+  const tempJob = await mkdtemp(resolve(repoRoot, 'scratch/.test-calls-'));
+  const yaml = `
+source: ../../examples/dispersion.marp.md
+participants:
+  jori: {name: Jori, portrait: ./portrait.png, avatar: ./avatar.png}
+  laomedeia: {name: Laomedeia, portrait: ./portrait.png, avatar: ./avatar.png}
+scenes:
+  - slide: 1
+    duration: "00:10.000"
+  - slide: 4
+    duration: "00:08.000"
+    cues:
+      check-in: "00:11.000"
+      reply: "+00:03.000"
+    calls:
+      - from: check-in
+        to: "+00:06.000"
+        participants: [jori, laomedeia]
+        changes:
+          - {at: check-in, speaker: jori, cameraOff: [jori, laomedeia]}
+          - {at: reply, speaker: laomedeia, cameraOff: [jori]}
+          - {at: "+00:04.500", speaker: null}
+        clips:
+          - {participant: laomedeia, file: ./reply.webm, from: reply, to: "+00:04.500", offset: "00:00.250"}
+`;
+  try {
+    const parsed = readDirection(yaml);
+    const [call] = parsed.scenes[1].calls;
+    // math-verified: at 30 fps timestamps relative to scene 2 give call [30,180), clip [90,135), and offset 8.
+    assert.deepEqual([call.start, call.end], [30, 180]);
+    assert.deepEqual(call.changes.map(({speaker}) => speaker), ['jori', 'laomedeia', null]);
+    assert.deepEqual(call.clips.map(({start, end, trimBefore}) => [start, end, trimBefore]), [[90, 135, 8]]);
+    assert.throws(() => readDirection(yaml.replace('[jori, laomedeia]', '[jori, jori]')), /two distinct participant IDs/);
+    assert.throws(() => readDirection(yaml.replace('speaker: jori', 'speaker: unknown')), /unknown speaker/);
+    assert.throws(() => readDirection(yaml.replace('to: "+00:06.000"', 'to: "+00:02.000"')), /falls outside the call/);
+    assert.throws(() => readDirection(yaml.replace('slide: 4', 'image: test.jpg')), /Unknown property "calls" in photo scene/);
+    assert.throws(() => readDirection(yaml + '          - {participant: laomedeia, file: ./another.webm, from: reply, to: "+00:04.500"}\n'),
+      /overlapping clips/);
+
+    const directionPath = resolve(tempJob, 'test.video.yaml');
+    const avatarPath = resolve(repoRoot, '.agents/skills/marp-video-direction/assets/avatars/jori.png');
+    await Promise.all([
+      writeFile(directionPath, yaml),
+      writeFile(resolve(tempJob, 'portrait.png'), await readFile(avatarPath)),
+      writeFile(resolve(tempJob, 'avatar.png'), 'avatar fixture'),
+      writeFile(resolve(tempJob, 'reply.webm'), 'clip fixture'),
+      mkdir(resolve(tempJob, 'src')),
+    ]);
+    const tracked = new Set();
+    await prepareDeck({directionPath, project: repoRoot, build: tempJob}, asset => tracked.add(asset));
+    const {scenes, audio} = JSON.parse(await readFile(resolve(tempJob, 'src/prepared.json'), 'utf8'));
+    assert.equal(scenes[0].calls, undefined);
+    assert.equal(audio, null);
+    const prepared = scenes[1].calls[0];
+    assert.ok(scenes[1].assets.includes(prepared.participants[0].portrait));
+    assert.ok(scenes[1].assets.includes(prepared.participants[0].avatar));
+    assert.ok(!scenes[1].assets.includes(prepared.clips[0].asset));
+    assert.ok(tracked.has(resolve(tempJob, 'reply.webm')));
+    const linkedClip = resolve(tempJob, 'public/deck-assets', prepared.clips[0].asset);
+    assert.equal(await readFile(linkedClip, 'utf8'), 'clip fixture');
+  } finally {
+    await rm(tempJob, {recursive: true, force: true});
+  }
+});
+
 test('inspectDeck decomposes bhaskara.marp.md and demo.marp.md into semantic IDs', {skip: skipReason}, async () => {
   const {inspectDeck} = await import('../prepare.mjs');
   const bhaskara = await inspectDeck({

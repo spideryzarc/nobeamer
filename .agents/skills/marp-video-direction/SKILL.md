@@ -1,6 +1,6 @@
 ---
 name: marp-video-direction
-description: Decompose a nobeamer Marp deck into identified elements and author declarative .video.yaml timelines. Use for element inspection, timing, reveals/hides, camera zoom/pan, highlights, spotlights, transforms, transitions, optional narration cues, opening photo slideshows, and reviewing or exporting the resulting Remotion composition.
+description: Decompose a nobeamer Marp deck into identified elements and author declarative .video.yaml timelines. Use for element inspection, timing, reveals/hides, camera zoom/pan, highlights, spotlights, transforms, transitions, optional narration cues, opening photo slideshows, video-call appearances, and reviewing or exporting the resulting Remotion composition.
 ---
 
 # Direct a video from a Marp deck
@@ -128,6 +128,15 @@ scenes:
 4. **Open the cover with `split-settle`** about 0.7 s after its scene starts, once the dissolve ends: the cover photo appears in full screen, like one more photo, and then makes room for the title.
 
 Photo scenes push in slowly and dissolve (0.6 s) by default. They also work between slides, for example to introduce a case study. See [Photo scenes](references/usage.md#photo-scenes).
+
+## Video-call appearances (optional)
+
+1. Pick a few short moments that sound like an opening exchange, handoff, or interruption. Use `calls` on a slide scene. The shared slide stays prominent as it zooms out to make room for both cards and zooms back to full frame when they leave. Allow the return to finish on the same slide.
+2. Preview with static portraits first. Give each participant a separate profile illustration for their camera-off state. For Jori and Laomedeia, use the portraits in the `video` skill's `assets/avatars/` and the [illustrated profile icons](assets/avatars/) in this skill. Copy the assets into the deck project when working in a different checkout.
+3. Use the final narration and timed transcript to cue the speaker border and camera changes. Mark times as provisional when the preview is silent or the narration is untimed.
+4. When a facial reaction or delivery adds something, identify that optional clip by participant, spoken phrase, interval in the final narration, and card framing. Incorporate local clips that are already supplied. Add a clip to a participant's card only for the selected interval, using an offset to skip source lead-in. Match speech clips to the corresponding final narration and keep reaction clips separate from speaking shots. The final narration provides the audio. A camera-on card uses its portrait wherever a clip is absent.
+
+See [Video-call appearances](references/usage.md#video-call-appearances) for the recipe fields and an example.
 
 ## Choreography & Pacing
 
